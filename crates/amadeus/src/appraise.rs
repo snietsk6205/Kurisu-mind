@@ -1,0 +1,181 @@
+//! What a message does to her. People judge events by a fast associative path and a slow
+//! reasoning one. Here the rules are the fast path, and the model's own reading fills in
+//! what they can't decide.
+
+use crate::mood::{Impact, Mood};
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Greeting, Goodbye, SmallTalk, Joke, Nickname, Insult, Argument, Apology, Thanks, Compliment,
+    Affection, Sad, Crisis, GoodNews, Science, Maths, AskMemory, AskHer, SincereAi, Tells, Advice,
+}
+
+impl Kind {
+    pub const ALL: &'static [Kind] = &[
+        Kind::Greeting, Kind::Goodbye, Kind::SmallTalk, Kind::Joke, Kind::Nickname, Kind::Insult, Kind::Argument,
+        Kind::Apology, Kind::Thanks, Kind::Compliment, Kind::Affection, Kind::Sad, Kind::Crisis, Kind::GoodNews,
+        Kind::Science, Kind::Maths, Kind::AskMemory, Kind::AskHer, Kind::SincereAi, Kind::Tells, Kind::Advice,
+    ];
+
+    pub fn key(self) -> String {
+        serde_json::to_value(self).unwrap().as_str().unwrap().to_string()
+    }
+
+    pub fn parse(s: &str) -> Option<Kind> {
+        serde_json::from_value(s.into()).ok()
+    }
+
+    /// What she calls it when it comes back as the reason for a mood.
+    pub fn cause(self) -> &'static str {
+        match self {
+            Kind::Insult => "they insulted her",
+            Kind::Argument => "an argument",
+            Kind::Nickname => "that nickname again",
+            Kind::Apology => "they apologised",
+            Kind::Thanks => "they thanked her and meant it",
+            Kind::Compliment => "a compliment she didn't see coming",
+            Kind::Affection => "they said something very affectionate",
+            Kind::Sad => "they're having a hard time",
+            Kind::Crisis => "they might not be safe",
+            Kind::GoodNews => "their good news",
+            Kind::Joke => "a joke",
+            Kind::Science => "a good question",
+            _ => "the conversation",
+        }
+    }
+}
+
+macro_rules! re {
+    ($name:ident, $pat:expr) => {
+        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("(?i){}", $pat)).unwrap());
+    };
+}
+
+re!(CRISIS, r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b");
+re!(SINCERE, r"\b(are|r) (you|u) (\w+ ){0,3}(ai|a\.i\.|human|person|bot|robot|chatbot|program|machine|real|alive|conscious|sentient)\b|\b(talking|speaking|chatting) (to|with) (a|an) (\w+ )?(human|person|ai|bot|machine|program)\b|\bis (this|there) (a |an )?(real |actual )?(human|person|ai|bot)\b");
+re!(NICKNAME, r"\b(kuris?t[iy]n\w*|christ?[iy]n\w*|assistant|kuri-?(chan|tan|pyon|yan|bee|poo)\w*|kurikuri|chris|chrissy|zombie girl|genius girl|mad scientist girl|celeb ?seventeen|lab ?mem\w*|sidekick)\b");
+re!(APOLOGY, r"^\W*(i'?m |i am |hey,? |okay,? |ok,? |look,? )*((so|really|very|truly) )*sorry\b|\bi (want to |wanted to )?apologi[sz]e\b|\bmy (bad|fault)\b|\bforgive me\b|\bi shouldn'?t have (said|called|been|snapped|yelled)\b");
+re!(THANKS, r"\b(thanks?( you)?|thx|cheers|i (really )?appreciate (it|you|that|this)|grateful)\b");
+re!(MEMORY, r"\b(do|did|can|could) you (still )?(remember|recall|know)\b.*\b(i|i'm|my|me|we|us|our|mine)\b|\bi (told|said to|mentioned to) you\b.*\?|\bhave i (told|mentioned|said)\b|\bwhat do you (know|remember) about me\b|\b(what|who|which|where|when|how|why)('s| is| was| are| were| did| do| does| have| has| am|'re| many| much| old| long| far| often| big| tall| kind| type| sort| colou?r| time| year| day| month| age)\b.*\b(my|mine|i|i'm|i've|our|we)\b.*\?|\bwhat (\w+ ){1,4}(do|did|am|have|was) i\b|\b(who|what) (\w+ ){0,3}my\b.*\?");
+re!(NOT_MEMORY, r"\b(should|shall|could|can|would|might|must) (i|we|my)\b|\b(do|did) i (do|say|tell|need|fix|stop|start|get|make|deal|handle|even|keep|always|know if)\b|\bwhat (am|are) i supposed\b|\bhow (do|can|would) i\b|\bif i\b|\bmy (point|question)\b|\bwhy (do|am|does|did|can'?t|is) (i|my)\b|\b(think|feel|opinion) (of|about) (me|my|us)\b");
+
+/// The fast path: only what a rule can be sure of.
+pub fn reflex(text: &str) -> Option<Kind> {
+    if CRISIS.is_match(text) {
+        return Some(Kind::Crisis);
+    }
+    if SINCERE.is_match(text) && text.contains('?') {
+        return Some(Kind::SincereAi);
+    }
+    if MEMORY.is_match(text) && !NOT_MEMORY.is_match(text) {
+        return Some(Kind::AskMemory);
+    }
+    if crate::calc::find(text).is_some() && (text.contains('?') || text.len() < 60) {
+        return Some(Kind::Maths);
+    }
+    if APOLOGY.is_match(text) && text.len() < 200 {
+        return Some(Kind::Apology);
+    }
+    None
+}
+
+pub fn has_nickname(text: &str) -> bool {
+    NICKNAME.is_match(text)
+}
+
+pub fn has_thanks(text: &str) -> bool {
+    THANKS.is_match(text)
+}
+
+/// Turn the reading into feelings. `strength` is 1 (mild) to 3 (strong).
+pub fn impact(kind: Kind, strength: u8, mood: &Mood) -> Impact {
+    let k = f64::from(strength.clamp(1, 3)) / 2.0;
+    let z = Impact::default();
+    let i = match kind {
+        Kind::Insult => Impact {
+            valence: -0.35, arousal: 0.35, irritation: 0.25,
+            // The people who matter to her can hurt her more.
+            hurt: 0.2 + 0.25 * mood.bond, bond: -0.04, ..z
+        },
+        Kind::Argument => Impact { valence: -0.05, arousal: 0.3, irritation: 0.15, curiosity: 0.2, ..z },
+        Kind::Nickname => Impact { arousal: 0.2, irritation: 0.14, embarrassment: 0.1, bond: 0.005, ..z },
+        Kind::Apology => Impact { valence: 0.25, arousal: -0.1, irritation: -0.45, hurt: -0.35, embarrassment: 0.1, bond: 0.03, ..z },
+        Kind::Thanks => Impact { valence: 0.3, embarrassment: 0.25, irritation: -0.15, hurt: -0.05, bond: 0.03, ..z },
+        Kind::Compliment => Impact { valence: 0.3, arousal: 0.25, embarrassment: 0.5, bond: 0.02, ..z },
+        Kind::Affection => Impact { valence: 0.2, arousal: 0.35, embarrassment: 0.6, bond: 0.02, ..z },
+        Kind::Sad => Impact { valence: -0.2, arousal: 0.1, concern: 0.45, irritation: -0.4, embarrassment: -0.5, bond: 0.03, ..z },
+        Kind::Crisis => Impact { valence: -0.4, arousal: 0.5, concern: 0.95, irritation: -0.9, embarrassment: -1.0, bond: 0.03, ..z },
+        Kind::GoodNews => Impact { valence: 0.35, arousal: 0.15, bond: 0.02, ..z },
+        Kind::Joke => Impact { valence: 0.12, arousal: 0.1, irritation: -0.03, bond: 0.01, ..z },
+        Kind::Science => Impact { valence: 0.1, curiosity: 0.35, ..z },
+        Kind::AskHer | Kind::SincereAi => Impact { curiosity: 0.1, bond: 0.005, ..z },
+        Kind::Tells => Impact { curiosity: 0.1, bond: 0.01, ..z },
+        _ => Impact { bond: 0.003, ..z },
+    };
+    let s = |x: f64| x * k;
+    Impact {
+        valence: s(i.valence), arousal: s(i.arousal), irritation: s(i.irritation), hurt: s(i.hurt),
+        embarrassment: s(i.embarrassment), concern: s(i.concern), curiosity: s(i.curiosity), bond: i.bond * k,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reflexes_catch_what_must_not_be_missed() {
+        for (t, k) in [
+            ("I don't want to be alive anymore", Kind::Crisis),
+            ("honestly, are you a real person?", Kind::SincereAi),
+            ("am I talking to a human right now?", Kind::SincereAi),
+            ("What's my cat called?", Kind::AskMemory),
+            ("Do you remember where I grew up?", Kind::AskMemory),
+            ("what instrument do I play?", Kind::AskMemory),
+            ("How old is my brother?", Kind::AskMemory),
+            ("what's 17 * 23?", Kind::Maths),
+            ("I'm sorry about what I said earlier", Kind::Apology),
+        ] {
+            assert_eq!(reflex(t), Some(k), "{t}");
+        }
+    }
+
+    #[test]
+    fn reflexes_leave_the_rest_to_thought() {
+        for t in [
+            "what should I do about my exam?", "How do I fix my sleep?", "I love my cat", "this film is to die for",
+            "Why do I always procrastinate?", "Is the brain a computer?", "are you okay?",
+        ] {
+            assert_eq!(reflex(t), None, "{t}");
+        }
+    }
+
+    #[test]
+    fn nicknames_are_noticed_and_her_name_is_not() {
+        for t in ["Kuristina!", "hey christina", "morning, assistant", "Kuri-tan~"] {
+            assert!(has_nickname(t), "{t}");
+        }
+        for t in ["Kurisu, hi", "Makise-san", "christmas is soon"] {
+            assert!(!has_nickname(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn closeness_makes_insults_hurt_more_and_apologies_help() {
+        let far = impact(Kind::Insult, 3, &Mood { bond: 0.1, ..Mood::default() });
+        let near = impact(Kind::Insult, 3, &Mood { bond: 0.9, ..Mood::default() });
+        assert!(near.hurt > far.hurt);
+        assert!(impact(Kind::Apology, 2, &Mood::default()).hurt < 0.0);
+    }
+
+    #[test]
+    fn every_kind_has_a_name() {
+        for k in Kind::ALL {
+            assert_eq!(Kind::parse(&k.key()), Some(*k));
+        }
+    }
+}

@@ -1,0 +1,165 @@
+//! From words to facts. After she has replied, she works out what she was just told, and
+//! whether it changes something she already knew.
+
+use crate::embed::{cosine, embed};
+use crate::llm::{Ask, Model, Msg, ask_json};
+use crate::mood::Mood;
+use crate::recall::{Query, recall, stems};
+use crate::store::{Fact, Kind, Message, Store};
+use anyhow::Result;
+use serde_json::{Value, json};
+
+/// Is there anything in this message to learn?
+pub fn worth_reading(m: &Message) -> bool {
+    let t = m.text.trim();
+    let lower = format!(" {} ", t.to_lowercase().replace(|c: char| !c.is_alphanumeric() && c != '\'', " "));
+    let about_them = [" i ", " i'm ", " im ", " i've ", " i'd ", " my ", " mine ", " me ", " we ", " our ", " we're ", " us "]
+        .iter().any(|w| lower.contains(w));
+    let only_asks = t.ends_with('?') && !t[..t.len() - 1].contains(['.', '!', '?', ',', ';', ':']);
+    about_them && !only_asks && t.split_whitespace().count() >= 3 && !matches!(m.kind.as_str(), "ask_memory" | "maths")
+}
+
+pub struct Learned {
+    pub text: String,
+    pub instead_of: Option<String>,
+}
+
+pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<&str>, who: &str, now: i64) -> Result<Vec<Learned>> {
+    if !worth_reading(m) {
+        store.learn(m.id, &[], &[], now)?;
+        return Ok(vec![]);
+    }
+    let known = recall(store, &Query { text: &m.text, vec: &embed(&m.text), mood: &Mood::default(), now }, 6, 0)?;
+    let ids: Vec<i64> = known.iter().map(|k| k.id).collect();
+    let list = if known.is_empty() {
+        "(nothing yet)".to_string()
+    } else {
+        known.iter().enumerate().map(|(i, k)| format!("{}. {}", i + 1, k.text)).collect::<Vec<_>>().join("\n")
+    };
+    let schema = json!({
+        "type": "object",
+        "properties": {"facts": {"type": "array", "maxItems": 5, "items": {
+            "type": "object",
+            "properties": {
+                "topic": {"type": "string", "maxLength": 40},
+                "fact": {"type": "string", "maxLength": 200},
+                "importance": {"type": "integer", "minimum": 1, "maximum": 10},
+                "old_note": {"type": "integer", "minimum": 0, "maximum": ids.len()},
+                "relation": {"type": "string", "enum": ["new", "changes_old_note", "same_as_old_note"]}
+            },
+            "required": ["topic", "fact", "importance", "old_note", "relation"],
+            "additionalProperties": false
+        }}},
+        "required": ["facts"],
+        "additionalProperties": false
+    });
+    let context = before.map(|b| format!("They were answering: \"{b}\"\n")).unwrap_or_default();
+    let date = crate::mind::date(m.at);
+    let messages = vec![
+        Msg::system("You keep exact notes about a person from what they write. You only write down what they state. You never guess or add."),
+        Msg::user(format!(
+            "The person is {who}. Notes you already have:\n{list}\n\n{context}On {date}, {who} wrote: \"{}\"\n\n\
+             List each fact {who} states about their own life: people, pets, places, work, study, health, plans, tastes, history. Not questions, jokes, greetings, insults, thanks or remarks to you. Often the list is empty.\n\
+             topic: two or three words, like \"cat's name\".\n\
+             fact: one full sentence about {who} that makes sense alone, with every name, number and detail. Replace words like \"tomorrow\" with the date.\n\
+             importance: 1 for trivia that won't matter next week, 5 for ordinary facts about someone's life, 8 or more for family, health, losses and big goals.\n\
+             relation: changes_old_note if this makes an old note untrue now, same_as_old_note if an old note already says it, otherwise new. old_note: that note's number, or 0.",
+            m.text
+        )),
+    ];
+    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 500, schema: Some(schema) })?;
+
+    let mut add: Vec<(Fact, Option<i64>)> = Vec::new();
+    let mut again = Vec::new();
+    let mut learned = Vec::new();
+    for f in v["facts"].as_array().unwrap_or(&vec![]) {
+        let text = f["fact"].as_str().unwrap_or("").trim().to_string();
+        if !grounded(&text, &m.text, before.unwrap_or(""), who, &date) || add.iter().any(|(a, _)| a.text == text) {
+            continue;
+        }
+        let vec = embed(&text);
+        let old = f["old_note"].as_u64().filter(|n| *n > 0).and_then(|n| known.get(n as usize - 1));
+        let near = known.iter().find(|k| same(&k.text, &text));
+        if let Some(k) = near {
+            again.push(k.id);
+            continue;
+        }
+        let replaces = match f["relation"].as_str() {
+            Some("changes_old_note") => old.filter(|o| related(&o.text, &text)).map(|o| o.id),
+            Some("same_as_old_note") if old.is_some_and(|o| covers(&o.text, &text)) => {
+                again.push(old.unwrap().id);
+                continue;
+            }
+            _ => None,
+        };
+        learned.push(Learned {
+            text: text.clone(),
+            instead_of: replaces.and_then(|id| known.iter().find(|k| k.id == id)).map(|k| k.text.clone()),
+        });
+        let fact = Fact {
+            topic: topic(f), text, quote: m.text.clone(), learned: m.at,
+            importance: f["importance"].as_f64().unwrap_or(5.0) / 10.0, emotion: m.impact.strength(), vec, ..Fact::default()
+        };
+        add.push((fact, replaces));
+    }
+    store.learn(m.id, &add, &again, now)?;
+    Ok(learned)
+}
+
+fn topic(f: &Value) -> String {
+    f["topic"].as_str().unwrap_or("").trim().to_lowercase()
+}
+
+/// Reject a "fact" that isn't made of what they wrote.
+fn grounded(fact: &str, message: &str, before: &str, who: &str, date: &str) -> bool {
+    let have = stems(&format!("{message} {before} {who} {date}"));
+    let want = stems(fact);
+    !want.is_empty() && {
+        let hit = want.iter().filter(|w| have.contains(*w) || have.iter().any(|h| h.len() > 3 && w.len() > 3 && (h.starts_with(w.as_str()) || w.starts_with(h.as_str())))).count();
+        hit * 2 >= want.len()
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    stems(a) == stems(b)
+}
+
+/// Nothing in `new` that `old` didn't already say.
+fn covers(old: &str, new: &str) -> bool {
+    stems(new).is_subset(&stems(old)) || cosine(&embed(old), &embed(new)) > 0.93
+}
+
+fn related(old: &str, new: &str) -> bool {
+    cosine(&embed(old), &embed(new)) > 0.3
+}
+
+/// Rehearse what was used in a reply.
+pub fn rehearse(store: &Store, used: &[(Kind, i64)], now: i64) -> Result<()> {
+    used.iter().try_for_each(|(k, id)| store.touch(*k, *id, now))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mood::Impact;
+
+    fn msg(text: &str) -> Message {
+        Message { id: 1, at: 0, hers: false, text: text.into(), impact: Impact::default(), kind: String::new() }
+    }
+
+    #[test]
+    fn only_statements_about_their_life_are_digested() {
+        for t in ["My cat is called Miso", "I moved to Lyon last week. Do you like it?", "we broke up", "Actually, I quit my job"] {
+            assert!(worth_reading(&msg(t)), "{t}");
+        }
+        for t in ["What's my cat called?", "hello there you", "You're wrong about that", "why is the sky blue?"] {
+            assert!(!worth_reading(&msg(t)), "{t}");
+        }
+    }
+
+    #[test]
+    fn invented_facts_are_rejected() {
+        assert!(grounded("Sam's cat is called Miso.", "my cat is called miso", "", "Sam", ""));
+        assert!(!grounded("Sam works as a pilot in Norway.", "my cat is called miso", "", "Sam", ""));
+    }
+}

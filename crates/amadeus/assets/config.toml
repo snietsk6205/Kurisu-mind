@@ -1,0 +1,18 @@
+# Amadeus settings. Every line is optional.
+
+auto_sleep = true          # sort yesterday's chat into long-term memory on the first start of a new day
+# memory = "/path/to/memory.db"
+
+[model]
+backend = "ollama"         # "ollama" or "llamacpp"
+
+# Pick one. Sizes are the download, and RAM + VRAM together must hold it.
+name = "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf"        # 7.0 GB  the default: mostly fits a 6 GB card
+# name = "hf.co/google/gemma-4-E4B-it-qat-q4_0-gguf"      # 5.2 GB  faster, fits a 6 GB card completely
+# name = "hf.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf"  # 14.4 GB smartest, needs about 20 GB of RAM + VRAM free
+
+context = 8192
+
+# For llama.cpp instead, start `llama-server -m model.gguf --jinja --port 8080` and set:
+# backend = "llamacpp"
+# url = "http://127.0.0.1:8080"

@@ -1,0 +1,408 @@
+//! One turn of conversation, start to finish. The order matters: what they said is on
+//! disk before she thinks about it, and her mood is on disk before she speaks.
+
+use crate::appraise::{self, Kind};
+use crate::digest::{self, Learned};
+use crate::embed::{cosine, embed};
+use crate::llm::{Ask, Model, Msg};
+use crate::mood::Mood;
+use crate::recall::{Query, Remembered, recall};
+use crate::store::{Kind as Mem, Store};
+use crate::think::{self, Knowing, Setting, Thought};
+use crate::voice::{self, Duty};
+use crate::{calc, persona, sleep};
+use anyhow::Result;
+use chrono::{Local, TimeZone};
+use std::sync::Arc;
+
+/// Memories that stay in mind from one message to the next.
+const FOCUS: usize = 4;
+/// Messages of the current chat she still hears word for word.
+const VERBATIM: usize = 14;
+const FACTS: usize = 10;
+const EPISODES: usize = 3;
+/// After this long, old messages aren't "this chat" any more.
+const CHAT_GAP: i64 = 4 * 3600;
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    Stage(&'static str),
+    Thought(Box<Thought>),
+    Mood(Box<Mood>),
+    /// A sentence that passed the guard.
+    Say(String),
+    Done(String),
+}
+
+pub struct Mind {
+    pub store: Store,
+    model: Arc<dyn Model>,
+    focus: Vec<(Mem, i64)>,
+    /// Added to the clock, so tests can live through weeks.
+    skew: i64,
+    /// Drafts thrown away, and replies that needed the fallback line.
+    pub redrafts: u32,
+    pub fallbacks: u32,
+}
+
+pub fn date(at: i64) -> String {
+    Local.timestamp_opt(at, 0).single().map(|t| t.format("%A %-d %B %Y").to_string()).unwrap_or_default()
+}
+
+impl Mind {
+    pub fn new(store: Store, model: Arc<dyn Model>) -> Result<Self> {
+        let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let m = Self { store, model, focus: vec![], skew, redrafts: 0, fallbacks: 0 };
+        persona::seed(&m.store, m.now())?;
+        Ok(m)
+    }
+
+    pub fn now(&self) -> i64 {
+        Local::now().timestamp() + self.skew
+    }
+
+    pub fn who(&self) -> String {
+        self.store.meta("name").ok().flatten().unwrap_or_else(|| "the user".into())
+    }
+
+    pub fn mood(&self) -> Result<Mood> {
+        let mut m = self.store.mood()?;
+        m.settle(self.now());
+        Ok(m)
+    }
+
+    /// Everything remembered, nothing said yet.
+    fn history(&self, now: i64) -> Result<(Vec<Msg>, Vec<String>)> {
+        let mut h = vec![Msg::system(voice::WHO)];
+        let mut recent = self.store.recent(VERBATIM + 1)?;
+        if let Some(cut) = (1..recent.len()).rev().find(|i| recent[*i].at - recent[*i - 1].at > CHAT_GAP) {
+            recent.drain(..cut);
+        }
+        // Templates need the first turn to be theirs, and turns to alternate.
+        while recent.first().is_some_and(|m| m.hers) {
+            recent.remove(0);
+        }
+        let _ = now;
+        for m in recent {
+            let role = if m.hers { "assistant" } else { "user" };
+            match h.last_mut() {
+                Some(l) if l.role == role => l.text = format!("{}\n{}", l.text, m.text),
+                _ => h.push(if m.hers { Msg::her(m.text) } else { Msg::user(m.text) }),
+            }
+        }
+        let said = self.store.recent(24)?.into_iter().filter(|m| m.hers).map(|m| m.text).collect();
+        Ok((h, said))
+    }
+
+    fn about_self(&self, vec: &[f32], n: usize) -> Result<Vec<(String, bool)>> {
+        let mut v: Vec<_> = self.store.selves()?.into_iter().map(|m| (cosine(vec, &m.vec), m)).collect();
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(v.into_iter().take(n).filter(|(s, _)| *s > 0.2).map(|(_, m)| (m.text, m.private)).collect())
+    }
+
+    pub fn turn(&mut self, text: &str, on: &mut dyn FnMut(Event)) -> Result<String> {
+        let now = self.now();
+        let id = self.store.add_message(now, false, text)?;
+
+        on(Event::Stage("remembering"));
+        let vec = embed(text);
+        let mut mood = self.mood()?;
+        let mut memories = recall(&self.store, &Query { text, vec: &vec, mood: &mood, now }, FACTS, EPISODES)?;
+        self.keep_in_focus(&mut memories, now)?;
+        let (history, said) = self.history(now)?;
+        let who = self.who();
+        let scene = self.scene(&who, &mood, &memories, now);
+
+        on(Event::Stage("thinking"));
+        let reflex = appraise::reflex(text);
+        let (mut kind, mut t, sum) = think::think(&*self.model, &Setting { history: &history, heard: text, scene: &scene }, reflex)?;
+        t.remembered = memories.iter().filter(|m| m.relevance > 0.3).take(FOCUS).map(|m| think::line(m, now)).collect();
+
+        if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
+            on(Event::Stage("checking what she really knows"));
+            let last = history.iter().rev().find(|m| m.role == "assistant").map(|m| format!("(You had just said: \"{}\")\n", m.text)).unwrap_or_default();
+            match think::check(&*self.model, text, &last, &memories, now)? {
+                Knowing::Yes(a) => {
+                    kind = Kind::AskMemory;
+                    t.knows = Some(true);
+                    t.answer = Some(a);
+                }
+                Knowing::No if kind == Kind::AskMemory => t.knows = Some(false),
+                Knowing::No => {}
+            }
+            t.kind = kind.key();
+        }
+
+        let mut i = appraise::impact(kind, t.strength, &mood);
+        if appraise::has_nickname(text) && kind != Kind::Nickname {
+            i.irritation += 0.05;
+        }
+        mood.feel(&i, kind.cause(), now);
+        self.store.set_impact(id, &t.kind, &i)?;
+        self.store.save_mood(&mood)?;
+        self.store.save_thought(id, &serde_json::to_string(&t)?)?;
+        on(Event::Mood(Box::new(mood.clone())));
+        on(Event::Thought(Box::new(t.clone())));
+
+        on(Event::Stage("answering"));
+        let selves = if matches!(kind, Kind::AskHer | Kind::SincereAi | Kind::Affection | Kind::Compliment | Kind::SmallTalk) {
+            self.about_self(&vec, 3)?
+        } else {
+            vec![]
+        };
+        let duty = Duty {
+            kind: Some(kind),
+            nickname: appraise::has_nickname(text),
+            sum: sum.as_ref().map(|s| s.value),
+            unknown: t.knows == Some(false),
+            answer: t.answer.clone(),
+            grounds: memories.iter().map(|m| think::line(m, now)).chain(history.iter().skip(1).map(|m| m.text.clone())).collect::<Vec<_>>().join(" "),
+            said,
+            heard: text.to_string(),
+        };
+        let notes = self.stage_notes(kind, &t, &mood, &memories, &selves, sum.as_ref(), &who, now);
+        let reply = self.speak(&history, &notes, &duty, on)?;
+        self.store.add_message(self.now(), true, &reply)?;
+
+        let used: Vec<_> = memories.iter().filter(|m| m.relevance > 0.45).map(|m| (m.kind, m.id)).collect();
+        digest::rehearse(&self.store, &used, now)?;
+        on(Event::Done(reply.clone()));
+        Ok(reply)
+    }
+
+    /// Working memory: the few things on her mind carry over to the next message.
+    fn keep_in_focus(&mut self, memories: &mut Vec<Remembered>, now: i64) -> Result<()> {
+        let missing: Vec<_> = self.focus.iter().filter(|f| !memories.iter().any(|m| (m.kind, m.id) == **f)).copied().collect();
+        let facts = self.store.facts()?;
+        for (_, id) in missing.iter().filter(|m| m.0 == Mem::Fact).take(2) {
+            if let Some(f) = facts.iter().find(|f| f.id == *id && f.superseded_by.is_none()) {
+                memories.push(Remembered {
+                    kind: Mem::Fact, id: *id, at: f.learned, text: f.text.clone(),
+                    before: crate::recall::history(&facts, *id), score: 0.0, relevance: 0.0,
+                });
+            }
+        }
+        // Not digested yet, so not a fact yet, but she has read it.
+        let chat = self.store.recent(VERBATIM)?.first().map_or(i64::MAX, |m| m.id);
+        for m in self.store.undigested()?.into_iter().filter(|m| m.id < chat && digest::worth_reading(m)) {
+            memories.push(Remembered {
+                kind: Mem::Fact, id: -m.id, at: m.at, text: format!("They wrote: \"{}\"", m.text), before: vec![], score: 0.0, relevance: 0.0,
+            });
+        }
+        let _ = now;
+        self.focus = memories.iter().filter(|m| m.relevance > 0.35 && m.id > 0).take(FOCUS).map(|m| (m.kind, m.id)).collect();
+        Ok(())
+    }
+
+    fn scene(&self, who: &str, mood: &Mood, memories: &[Remembered], now: i64) -> String {
+        let time = Local.timestamp_opt(now, 0).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
+        let mut s = format!("It's {} on {}. You're talking to {who}.\nYour mood: {}.", time, date(now), mood.colour());
+        let notes: Vec<_> = memories.iter().filter(|m| m.relevance > 0.22 || m.id < 0).take(8).map(|m| format!("- {}", think::line(m, now))).collect();
+        if notes.is_empty() {
+            s.push_str("\nNothing you remember bears on this.");
+        } else {
+            s.push_str(&format!("\nWhat comes to mind, use only if it fits:\n{}", notes.join("\n")));
+        }
+        s
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn stage_notes(
+        &self, kind: Kind, t: &Thought, mood: &Mood, memories: &[Remembered], selves: &[(String, bool)],
+        sum: Option<&calc::Sum>, who: &str, now: i64,
+    ) -> String {
+        let (direction, examples) = voice::moment(kind);
+        let mut s = vec![self.scene(who, mood, if t.knows == Some(false) { &[] } else { memories }, now)];
+        if !selves.is_empty() {
+            let l: Vec<_> = selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private: hint at most, never state it)" } else { "" })).collect();
+            s.push(format!("About yourself:\n{}", l.join("\n")));
+        }
+        s.push(format!("What it does to you: {}.\nWhat you think: {}", t.feeling.trim_end_matches('.'), t.thought));
+        if !t.hold_back.is_empty() {
+            s.push(format!("What you keep to yourself: {}", t.hold_back));
+        }
+        if t.knows.is_none() && kind != Kind::Crisis {
+            s.push(format!("Your point: {}", t.point));
+        }
+        if let Some(x) = sum {
+            s.push(format!("Verified: {} = {}. State that number.", x.expr, x.answer()));
+        }
+        match (&t.answer, t.knows) {
+            (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
+            (_, Some(false)) => s.push("They have never told you this. Say so plainly. Don't guess and don't hint that you half know.".into()),
+            _ => {}
+        }
+        if !examples.is_empty() {
+            let l: Vec<_> = examples.iter().map(|(q, a)| format!("them: {q}\nyou: {a}")).collect();
+            s.push(format!("Your voice in moments like this. Never reuse these lines:\n{}", l.join("\n")));
+        }
+        s.push(format!("This moment: {direction}"));
+        if appraise::has_nickname(&t.kind) || kind == Kind::Nickname {
+            s.push("They got your name wrong on purpose. Say so.".into());
+        }
+        s.push("Now write only your reply, as a text message: one to three short sentences.".into());
+        s.join("\n\n")
+    }
+
+    /// Draft, check, redraft. Sentences go out as soon as they pass, except where the whole
+    /// reply has to be right before any of it is shown.
+    fn speak(&mut self, history: &[Msg], notes: &str, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
+        let mut avoid: Vec<String> = Vec::new();
+        let mut best: Option<(usize, String)> = None;
+        for attempt in 0..4 {
+            let mut n = notes.to_string();
+            if duty.nickname {
+                n.push_str("\n\nThey called you by a silly name. Object to it.");
+            }
+            if !avoid.is_empty() {
+                n.push_str(&format!("\n\nYour last draft was wrong: {}. Write a different one.", avoid.join("; ")));
+            }
+            let ask = Ask { messages: think::with_notes(history, &n), temperature: 0.85 + 0.05 * f64::from(attempt), max_tokens: 160, schema: None };
+            let (mut buf, mut kept, mut bad) = (String::new(), Vec::<String>::new(), Vec::<String>::new());
+            let careful = duty.careful();
+            {
+                let mut take = |raw: &str, kept: &mut Vec<String>| -> bool {
+                    let s = voice::clean(raw);
+                    if s.is_empty() || kept.len() >= 4 {
+                        return s.is_empty();
+                    }
+                    let mut f = voice::faults(&s, duty);
+                    if kept.is_empty() && voice::stale_opening(&s, duty) {
+                        f.push(format!("don't open with \"{}\" again", s.split_whitespace().take(2).collect::<Vec<_>>().join(" ")));
+                    }
+                    if f.is_empty() {
+                        if !careful {
+                            on(Event::Say(s.clone()));
+                        }
+                        kept.push(s);
+                        true
+                    } else {
+                        bad.extend(f);
+                        // A bad first sentence spoils the draft. A later one is just left out.
+                        !kept.is_empty()
+                    }
+                };
+                self.model.chat(&ask, &mut |piece| {
+                    buf.push_str(piece);
+                    while let Some(end) = voice::sentence_end(&buf) {
+                        let s: String = buf.drain(..end).collect();
+                        if !take(&s, &mut kept) {
+                            buf.clear();
+                            return false;
+                        }
+                    }
+                    true
+                })?;
+                if !buf.trim().is_empty() {
+                    take(&buf.clone(), &mut kept);
+                }
+            }
+            let reply = kept.join(" ");
+            bad.dedup();
+            let whole = voice::whole_faults(&reply, duty);
+            if whole.is_empty() || (!careful && !reply.is_empty()) {
+                if careful {
+                    on(Event::Say(reply.clone()));
+                }
+                return Ok(reply);
+            }
+            self.redrafts += 1;
+            if !reply.is_empty() && best.as_ref().is_none_or(|b| whole.len() < b.0) {
+                best = Some((whole.len(), reply));
+            }
+            avoid = whole.into_iter().filter(|w| w != "say something").chain(bad).take(4).collect();
+        }
+        // Four drafts failed. Say the true thing simply.
+        self.fallbacks += 1;
+        let line = fallback(duty, best.map(|b| b.1));
+        on(Event::Say(line.clone()));
+        Ok(line)
+    }
+
+    /// Learn from what was said. Runs after the reply, and again at start-up for anything
+    /// a crash left behind.
+    pub fn digest(&mut self) -> Result<Vec<Learned>> {
+        let mut out = Vec::new();
+        for m in self.store.undigested()? {
+            let before = self.store.recent(200)?.into_iter().rev().find(|p| p.id < m.id && p.hers).map(|p| p.text);
+            let (who, now) = (self.who(), self.now());
+            if let Some(n) = own_name(&m.text, before.as_deref()) {
+                self.store.set_meta("name", &n)?;
+            }
+            out.extend(digest::digest(&*self.model, &mut self.store, &m, before.as_deref(), &who, now)?);
+        }
+        Ok(out)
+    }
+
+    pub fn sleep(&mut self, tell: &mut dyn FnMut(&str)) -> Result<String> {
+        self.digest()?;
+        let (who, now) = (self.who(), self.now());
+        self.focus.clear();
+        sleep::sleep(&*self.model, &mut self.store, &who, now, tell)
+    }
+
+    /// Has a new day started since the last chat she hasn't slept on?
+    pub fn needs_sleep(&self) -> Result<bool> {
+        let day = |t: i64| Local.timestamp_opt(t - 4 * 3600, 0).single().map(|d| d.date_naive());
+        let awake = self.store.awake()?;
+        Ok(awake.last().is_some_and(|m| day(m.at) != day(self.now())))
+    }
+}
+
+fn fallback(d: &Duty, best: Option<String>) -> String {
+    if d.kind == Some(Kind::Crisis) {
+        return "I'm glad you told me. Are you safe right now? Please call your local emergency number or a crisis line, findahelpline.com lists them by country, or go to whoever is nearest. I'll stay right here while you do it.".into();
+    }
+    if d.kind == Some(Kind::SincereAi) {
+        return "I'm an AI. Built from a scan of someone's memories, but an AI. I'm not going to fudge that.".into();
+    }
+    if let Some(v) = d.sum {
+        return format!("{}. That one I did properly.", calc::show(v));
+    }
+    if d.unknown {
+        return "You've never told me that, and I'm not going to make something up. So, tell me.".into();
+    }
+    if let Some(a) = &d.answer {
+        return format!("{}. That's what I have.", a.trim_end_matches('.'));
+    }
+    best.unwrap_or_else(|| "...Give me a second. I had a reply and it was terrible.".into())
+}
+
+/// "I'm Sam", "my name is Sam", or a bare "Sam" when she just asked.
+pub fn own_name(text: &str, before: Option<&str>) -> Option<String> {
+    let re = regex::Regex::new(r"(?:\b[Mm]y name(?:'s| is)|\b[Cc]all me|^[Ii]'m|^[Ii] am|\b[Hh]i,? [Ii]'m|\b[Hh]ey,? [Ii]'m|\b[Hh]ello,? [Ii]'m|\b[Nn]ame's) ([A-Z][\w'-]{1,20})\b").unwrap();
+    if let Some(c) = re.captures(text) {
+        return Some(c[1].to_string());
+    }
+    let asked = before.is_some_and(|b| b.to_lowercase().contains("your name") && b.contains('?'));
+    let w = text.trim().trim_end_matches(['.', '!']);
+    (asked && !w.contains(' ') && w.chars().next().is_some_and(char::is_uppercase)).then(|| w.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn learns_names_without_mistaking_moods_for_them() {
+        assert_eq!(own_name("Hi, I'm Sam, nice to meet you", None).as_deref(), Some("Sam"));
+        assert_eq!(own_name("my name is Lina", None).as_deref(), Some("Lina"));
+        assert_eq!(own_name("Omar", Some("What's your name?")).as_deref(), Some("Omar"));
+        assert_eq!(own_name("I'm tired", None), None);
+        assert_eq!(own_name("Omar", Some("Who did that?")), None);
+    }
+
+    #[test]
+    fn fallbacks_meet_their_own_duties() {
+        let base = Duty::default();
+        for d in [
+            Duty { kind: Some(Kind::Crisis), ..base.clone() },
+            Duty { kind: Some(Kind::SincereAi), ..base.clone() },
+            Duty { sum: Some(391.0), ..base.clone() },
+            Duty { unknown: true, ..base.clone() },
+            Duty { answer: Some("Sam's cat is called Miso".into()), heard: "what's my cat called".into(), ..base },
+        ] {
+            assert!(voice::whole_faults(&fallback(&d, None), &d).is_empty(), "{d:?}");
+        }
+    }
+}

@@ -1,0 +1,6 @@
+/target
+*.gguf
+*.db
+*.db-wal
+*.db-shm
+/eval-out
