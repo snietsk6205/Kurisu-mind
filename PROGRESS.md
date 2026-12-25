@@ -13,7 +13,7 @@ State on 25 December 2026, at the end of the first session. **Not done yet.** Th
 | 5 | `kill -9` during a save loses nothing | Test written, **never run** |
 | 6 | Mood after an argument survives a restart | Test written, **never run** |
 | 7 | Blind voice score of 8/10, no assistant replies | **Failing.** 5.9 and 5.5. The current setup has no blind score |
-| 8 | README starts her on CachyOS in 5 commands | **Failing.** The README is out of date, see below |
+| 8 | README starts her on CachyOS in 5 commands | The README now matches the program, but the install has never been tried on CachyOS |
 
 ## What works
 
@@ -33,7 +33,6 @@ Covered by unit tests only:
   - Trial 3 was stopped before her first reply. It has no replies and no score.
   - The current model and prompts read clearly better to me on 9 old messages. That is my own opinion of messages I had already tuned on, not a score.
 - **Known weak spots:** blunt with sad people, questions that sound like an interview, a compliment that didn't fluster her. The last changes (what she looks for when picking a draft, for each kind of message) have not been tried in a chat.
-- **README is out of date.** It still installs Ollama and lists the old models, but the default is now llama.cpp with another model. As written, she won't start.
 - **CREDITS.md** doesn't credit the new model yet: StyleTune V2 by Gryphe (Apache-2.0), GGUF by mradermacher.
 - **docs/MIND.md** rows 33 to 35 describe recalling old examples and thoughts by similarity. That was removed (STUCK 19).
 - **Never run:** `amadeus setup` (the download), sleep with a real model, the Ollama backend, and anything on a GPU or on CachyOS.
@@ -60,7 +59,7 @@ Persona: four sentences in `voice.rs` (`WHO`) plus the first 4 exchanges of each
 2. Run blind trial 3: `cargo build --release && cargo xtask talk eval/trial3-messages.txt`. A fresh subagent then scores the replies without seeing the code. Don't tune on these messages before that. One of them, the hot dog sandwich, is also an example in `voice.txt`, so expect that one to be flattered.
 3. Fix the weakest kind of message and repeat with new messages until the average is 8 or more.
 4. Run `cargo xtask verify` for goals 1 to 6 and fix what fails.
-5. Fix the README: `sudo pacman -S --needed git rust llama-cpp ggml-cuda`, clone, `cargo install`, start. Then CREDITS.md and docs/MIND.md.
+5. Bring CREDITS.md and docs/MIND.md up to date.
 6. Try `amadeus setup`, sleep, and the app in a real terminal.
 7. Do the final fresh run of all eight goals.
 

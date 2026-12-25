@@ -1,20 +1,23 @@
 # Amadeus
 
-A friend in your terminal with the mind of Makise Kurisu: proud, dry, quick to argue, and kinder than she'll admit. She runs on your own computer, for free, and she remembers you.
+Makise Kurisu, in your terminal: proud, dry, quick to argue, and kinder than she'll admit. She runs on your own computer, for free, and she remembers you.
 
-She is an AI, and she'll say so if you ask. She's a friend, not a romance.
+She's running as Amadeus, so if you sincerely ask whether she's an AI, she'll tell you. She's a friend, not a romance.
+
+She's still being built. [PROGRESS.md](PROGRESS.md) says what works and what doesn't yet.
 
 ## Install on CachyOS
 
 ```bash
-sudo pacman -S --needed git rust ollama-cuda
-sudo systemctl enable --now ollama
+sudo pacman -S --needed git rust llama-cpp ggml-cuda
 git clone -b claude/eager-cray-o9xxh8 https://github.com/snietsk6205/Kurisu-mind
 cargo install --path Kurisu-mind/crates/amadeus
 ~/.cargo/bin/amadeus
 ```
 
-The `-b` part is needed until this branch is merged into `main`. The last line starts her. The first time, it also downloads the model (14.4 GB), so give it a while. No NVIDIA card? Use `ollama` instead of `ollama-cuda`.
+The last line starts her. The first time, it also downloads her model (14.3 GB). If the download stops, run `~/.cargo/bin/amadeus setup` to carry on where it left off. The `-b` part is needed until this branch is merged into `main`.
+
+`ggml-cuda` is for NVIDIA cards and is a big download itself. `ggml-vulkan` is smaller and works on most cards. Without either, she runs on the processor alone, slowly.
 
 ## Talking to her
 
@@ -32,15 +35,16 @@ Outside the app: `amadeus doctor` checks that everything works and measures spee
 
 ## Changing the model
 
-Edit `~/.config/amadeus/config.toml`. It's one line.
+Amadeus starts the model server by itself and stops it when you quit. To change the model, edit `name` in `~/.config/amadeus/config.toml`.
 
 | Model | Size | When |
 |-------|------|------|
-| Gemma 4 26B-A4B (default) | 14.4 GB | The one she's tested with. Needs about 16 GB free across RAM and graphics memory |
-| Gemma 4 12B | 7.0 GB | Less RAM. Stiffer voice |
-| Gemma 4 E4B | 5.2 GB | Fits a 6 GB card completely. Fast, but noticeably less like her |
+| Gemma 4 26B-A4B StyleTune V2, IQ4_XS (default) | 14.3 GB | The one she's tested with. Needs about 17 GB free across RAM and graphics memory |
+| The same model, Q4_K_M | 17.2 GB | A little sharper, if you have the memory to spare. Untested |
 
-llama.cpp works too. Start `llama-server -m model.gguf --jinja --cache-ram 256`, then set `backend = "llamacpp"`.
+Replies too slow? Set `drafts = 1` in the same file. She normally writes three replies and sends the best one, so this makes her faster and a bit less like herself.
+
+Ollama can be used instead. The lines for it are at the bottom of the settings file. She hasn't been tested with it yet.
 
 ## How her mind works
 
@@ -50,7 +54,7 @@ Each message goes through these steps:
 2. **She remembers.** Memories are found by meaning and by shared words. Important, emotional and often-recalled ones stay strong, and trivia fades.
 3. **She reacts.** She works out what kind of message it is, what she feels, what she really thinks and what she won't say.
 4. **She checks herself.** If you ask about your own life, a separate step looks for the answer in her notes. If it isn't there, she says so.
-5. **She answers.** Every sentence is checked before you see it: no assistant talk, no invented memories, no wrong sums. Rust does the arithmetic, not the model.
+5. **She answers.** She writes three replies and sends the one that sounds most like her. Every sentence is checked before you see it: no assistant talk, no invented memories, no wrong sums. Rust does the arithmetic, not the model.
 6. **She learns.** New facts are filed. A changed fact replaces the old one, and the old one is kept with its date.
 
 Her mood is saved, so a bad argument still shows tomorrow. The research behind all this is in [docs/MIND.md](docs/MIND.md).
