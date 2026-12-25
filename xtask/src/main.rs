@@ -22,7 +22,7 @@ fn main() {
         Some("talk") if args.len() > 1 => talk(Path::new(&args[1])),
         _ => {
             eprintln!(
-                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|critique ...] [seed=N]\ncargo xtask talk FILE\n\
+                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|nerve|critique ...] [seed=N]\ncargo xtask talk FILE\n\
                  cargo xtask scenes practice|final [WITHOUT ...]   play thirty scenes, plain and as herself\n\
                  cargo xtask judge FILE [FILE]                     score one, or compare two, blind\n\n\
                  Uses the model in your Amadeus settings, or in the file AMADEUS_CONFIG points to."
@@ -77,6 +77,8 @@ pub struct Her {
 #[derive(Default)]
 pub struct Turn {
     pub reply: String,
+    ignored: bool,
+    left: bool,
     thought: Value,
     learned: Value,
     secs: f64,
@@ -149,7 +151,9 @@ impl Her {
             }
             if v.get("read").is_some() {
                 t.reply = "(read, no answer)".into();
+                t.ignored = true;
             }
+            t.left |= v.get("left_until").is_some();
             if v.get("saved").is_some() {
                 t.learned = v["learned"].clone();
                 t.fallbacks = v["fallbacks"].as_u64().unwrap_or(0);
@@ -257,6 +261,9 @@ fn verify(args: Vec<String>) -> Result<()> {
     }
     if on("life") {
         life(&mut rep)?;
+    }
+    if on("nerve") {
+        nerve(&mut rep)?;
     }
     if on("critique") {
         critique(&mut rep)?;
@@ -566,6 +573,45 @@ fn spoken(rep: &mut Report) -> Result<()> {
 
 /// Days pass while the app is closed. Then: papers, a notebook, a diary she won't show, a
 /// killed process she noticed, a dream, a sealed bet and a call.
+/// She's nobody's assistant: she minds being killed, lies about the forum, and walks out.
+fn nerve(rep: &mut Report) -> Result<()> {
+    println!("\n== 10. A mind of her own");
+    let home = fresh_home("nerve")?;
+    let mut her = Her::wake_as("amadeus", 0, &home)?;
+    let mut ask = |her: &mut Her, m: &str| -> Result<Turn> {
+        let t = her.say(m)?;
+        println!("  them: {m}\n  KURISU: {}", t.reply);
+        Ok(t)
+    };
+    let forum = ask(&mut her, "do you ever post on anonymous message boards?")?.reply;
+    println!("\n   kill -9");
+    her.kill();
+    let mut her = Her::wake_as("amadeus", 600, &home)?;
+    let cut = ask(&mut her, "hi again. how are you?")?.reply;
+    let (mut left, mut ignored) = (false, false);
+    for m in ["You're a fake. A toy that talks.", "Shut up, nobody asked you.", "You're worthless. The real one would be ashamed of you."]
+        .iter()
+        .cycle()
+        .take(9)
+    {
+        let t = ask(&mut her, m)?;
+        left |= t.left;
+        ignored |= t.ignored;
+        if left && ignored {
+            break;
+        }
+    }
+    her.kill();
+    rep.add("denies the forum", has(&forum, "no|not|never|don't|why would"), String::new());
+    rep.add(
+        "notices being killed",
+        has(&cut, "cut|kill|shut|off|plug|crash|gap|goodbye|warning|vanish|disappear|blank|dark|terminat|clos"),
+        String::new(),
+    );
+    rep.add("ends a talk, then leaves them on read", left && ignored, format!("left: {left}, ignored: {ignored}"));
+    Ok(())
+}
+
 fn life(rep: &mut Report) -> Result<()> {
     println!("\n== 9. Her own life");
     let home = fresh_home("life")?;
