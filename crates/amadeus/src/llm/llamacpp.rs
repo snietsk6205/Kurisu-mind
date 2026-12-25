@@ -22,6 +22,11 @@ pub fn stop() {
     }
 }
 
+/// Process id of the server we started.
+pub fn pid() -> Option<u32> {
+    CHILD.lock().ok()?.as_ref().map(Child::id)
+}
+
 pub struct LlamaCpp {
     url: String,
     /// The model file to serve. None if someone else runs the server.

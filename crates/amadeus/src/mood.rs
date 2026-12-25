@@ -34,7 +34,7 @@ impl Default for Mood {
             embarrassment: 0.0,
             concern: 0.0,
             curiosity: 0.4,
-            bond: 0.3,
+            bond: 0.05, // a stranger
             at: 0,
             cause: String::new(),
         }

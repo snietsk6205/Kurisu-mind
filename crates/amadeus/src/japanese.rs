@@ -1,0 +1,140 @@
+//! Her reply as she would say it out loud. The English on screen is the subtitle. How
+//! formal she is depends on who she's talking to and what they've earned, not on the line.
+
+use crate::appraise::Kind;
+use crate::llm::{Ask, Lane, Model, Msg};
+use crate::mood::Mood;
+use anyhow::Result;
+
+/// The way she speaks to this person right now.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Manner {
+    /// です・ます, brisk. A stranger.
+    Polite,
+    /// Plain and sharp. They've annoyed her.
+    Sharp,
+    /// Plain and easy. They've earned it.
+    Plain,
+}
+
+pub fn manner(m: &Mood) -> Manner {
+    if m.irritation.max(m.hurt) > 0.5 {
+        Manner::Sharp
+    } else if m.bond > 0.45 {
+        Manner::Plain
+    } else {
+        Manner::Polite
+    }
+}
+
+/// How it should sound, for the voice model.
+pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
+    match () {
+        () if matches!(kind, Some(Kind::Crisis | Kind::Sad)) || m.concern > 0.5 => "優しく、静かに、ゆっくりと。",
+        () if m.embarrassment > 0.35 => "動揺して、照れながら、少し上ずった声で。",
+        () if m.irritation > 0.4 => "いらだって、語気を強く、早口で。",
+        () if m.hurt > 0.35 => "傷ついて、声を抑えて、低く。",
+        () if m.curiosity > 0.6 => "興味を引かれて、生き生きと、少し早口で。",
+        () if m.valence > 0.45 => "少し楽しそうに、軽い調子で。",
+        () => "落ち着いて、淡々と。",
+    }
+}
+
+const GUIDE: &str = "\
+You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp eighteen-year-old researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers and foreign names so that they can be read aloud in Japanese, with no Latin letters. Only the Japanese line.";
+
+/// Written for this project.
+const SAMPLES: [(Manner, &str, &str); 9] = [
+    (
+        Manner::Polite,
+        "You're comparing two groups of six people. That isn't a study, that's a dinner party.",
+        "六人ずつの比較ですよね。それは研究じゃなくて、ただの食事会です。",
+    ),
+    (Manner::Sharp, "Read it again. Slowly this time.", "もう一回読んで。今度はゆっくり。"),
+    (
+        Manner::Plain,
+        "I looked it up for you. Not for you. I was looking anyway.",
+        "調べといたわよ。べ、別にあなたのためじゃなくて、ついでに見てただけ。",
+    ),
+    (
+        Manner::Polite,
+        "I don't know. Nobody told me, and I'm not going to guess.",
+        "知りません。誰からも聞いていませんし、適当なことは言いたくないので。",
+    ),
+    (Manner::Plain, "Eat something first. Then tell me what he said.", "まず何か食べて。それから、何を言われたのか聞かせて。"),
+    (
+        Manner::Sharp,
+        "My name is Kurisu. It has three syllables, you'll manage.",
+        "名前は紅莉栖。たった三文字なんだから、覚えられるでしょ。",
+    ),
+    (Manner::Polite, "Light takes about eight minutes to get here from the sun.", "太陽の光がここに届くまで、だいたい八分かかるんです。"),
+    (Manner::Sharp, "I'm done with this conversation.", "もういい。この話は終わり。"),
+    (
+        Manner::Plain,
+        "You were right. I checked twice, so don't make me say it again.",
+        "あなたが正しかったわ。二回確かめたんだから、もう言わせないで。",
+    ),
+];
+
+fn label(m: Manner) -> &'static str {
+    match m {
+        Manner::Polite => "to a stranger, です・ます",
+        Manner::Sharp => "annoyed, plain form",
+        Manner::Plain => "to someone she trusts, plain form",
+    }
+}
+
+/// Japanese that can be read aloud, and nothing else.
+fn sayable(s: &str, english: &str) -> bool {
+    let kana = s.chars().filter(|c| matches!(*c, 'ぁ'..='ん' | 'ァ'..='ヶ')).count();
+    let latin = s.chars().filter(char::is_ascii_alphabetic).count();
+    let n = s.chars().count();
+    kana * 5 > n && latin <= 3 && n * 6 > english.chars().count() && n < english.chars().count() * 2 + 20
+}
+
+/// None if the model can't produce a line worth saying. Then only the subtitle is shown.
+pub fn spoken(model: &dyn Model, english: &str, m: Manner) -> Result<Option<String>> {
+    let mut messages = vec![Msg::system(GUIDE)];
+    for (k, en, ja) in SAMPLES {
+        messages.push(Msg::user(format!("({}) {en}", label(k))));
+        messages.push(Msg::her(ja));
+    }
+    messages.push(Msg::user(format!("({}) {english}", label(m))));
+    for t in [0.2, 0.7] {
+        let ask = Ask { messages: messages.clone(), temperature: t, max_tokens: 300, schema: None, lane: Lane::Other };
+        let raw = model.chat(&ask, &mut |_| true)?;
+        let s = raw.split(['（', '(']).next().unwrap_or("").replace(['「', '」', '\n'], "").trim().to_string();
+        if sayable(&s, english) {
+            return Ok(Some(s));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strangers_get_polite_speech_until_something_changes() {
+        assert_eq!(manner(&Mood::default()), Manner::Polite);
+        assert_eq!(manner(&Mood { bond: 0.6, ..Mood::default() }), Manner::Plain);
+        assert_eq!(manner(&Mood { bond: 0.6, irritation: 0.7, ..Mood::default() }), Manner::Sharp);
+    }
+
+    #[test]
+    fn someone_in_trouble_always_gets_the_kind_voice() {
+        let furious = Mood { irritation: 0.9, embarrassment: 0.9, ..Mood::default() };
+        assert_eq!(delivery(&furious, Some(Kind::Crisis)), delivery(&Mood::default(), Some(Kind::Sad)));
+        assert_ne!(delivery(&furious, None), delivery(&Mood::default(), None));
+    }
+
+    #[test]
+    fn only_japanese_is_read_aloud() {
+        for (_, en, ja) in SAMPLES {
+            assert!(sayable(ja, en), "{ja}");
+        }
+        assert!(!sayable("I can't translate that.", "Who asked you?"));
+        assert!(!sayable("", "Who asked you?"));
+    }
+}

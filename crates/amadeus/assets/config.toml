@@ -1,6 +1,7 @@
 # Amadeus settings. Every line is optional.
 
 auto_sleep = true          # sort yesterday's chat into long-term memory on the first start of a new day
+calls = true               # she may call you, with a desktop notification
 # memory = "/path/to/a/folder"   # where both world lines keep their memories
 
 [model]
@@ -23,3 +24,10 @@ drafts = 3                 # replies she tries out before sending the best one. 
 # Ollama works too, a little slower, because it re-reads her instructions more often:
 # backend = "ollama"
 # name = "hf.co/mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF:IQ4_XS"
+
+[voice]
+enabled = true             # she speaks Japanese, and the English on screen is the subtitle
+name = "2-low"             # 1-clear, 2-low, 3-bright, 4-soft, 5-dry or 6-warm. Listen to them in voices/
+threads = 4
+ears = "small"             # "large" hears better and takes about four times as long
+language = ""              # what you speak, such as "en". Empty: worked out each time

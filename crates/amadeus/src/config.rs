@@ -15,6 +15,28 @@ pub struct Config {
     pub memory: Option<PathBuf>,
     /// Sleep by herself when a new day has started.
     pub auto_sleep: bool,
+    /// May she call, with a desktop notification?
+    pub calls: bool,
+    pub voice: VoiceConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct VoiceConfig {
+    pub enabled: bool,
+    /// One of the six in voices/.
+    pub name: String,
+    pub threads: usize,
+    /// "small" or "large": how well she hears, against how long it takes.
+    pub ears: String,
+    /// What you speak, such as "en". Empty lets Whisper work it out.
+    pub language: String,
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self { enabled: true, name: "2-low".into(), threads: 4, ears: "small".into(), language: String::new() }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -32,7 +54,7 @@ pub struct ModelConfig {
 
 impl Default for Config {
     fn default() -> Self {
-        Self { model: ModelConfig::default(), memory: None, auto_sleep: true }
+        Self { model: ModelConfig::default(), memory: None, auto_sleep: true, calls: true, voice: VoiceConfig::default() }
     }
 }
 
@@ -117,6 +139,9 @@ mod tests {
             (c.model.backend, c.model.name, c.model.context, c.model.drafts),
             (d.model.backend, d.model.name, d.model.context, d.model.drafts)
         );
+        let (v, w) = (c.voice, d.voice);
+        assert_eq!((v.enabled, v.name, v.threads, v.ears, v.language), (w.enabled, w.name, w.threads, w.ears, w.language));
+        assert!(c.calls && d.calls);
         assert!(toml::from_str::<Config>("[model]\nnmae = 'x'").is_err(), "typos are reported");
     }
 }

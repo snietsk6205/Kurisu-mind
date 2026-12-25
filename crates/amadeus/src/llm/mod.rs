@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use llamacpp::{LlamaCpp, stop};
+pub use llamacpp::{LlamaCpp, pid, stop};
 pub use ollama::Ollama;
 
 #[derive(Debug, Clone, PartialEq)]

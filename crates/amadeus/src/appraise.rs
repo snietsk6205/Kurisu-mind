@@ -157,7 +157,8 @@ pub fn impact(kind: Kind, strength: u8, mood: &Mood) -> Impact {
             irritation: 0.25,
             // The people who matter to her can hurt her more.
             hurt: 0.2 + 0.25 * mood.bond,
-            bond: -0.04,
+            // Trust goes faster than it comes.
+            bond: -0.2,
             ..z
         },
         Kind::Argument => Impact { valence: -0.05, arousal: 0.3, irritation: 0.15, curiosity: 0.2, ..z },

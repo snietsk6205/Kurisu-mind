@@ -8,13 +8,14 @@ use crate::llm::{Ask, Lane, Model, Msg};
 use crate::mood::Mood;
 use crate::persona::Line;
 use crate::recall::{Query, Remembered, associate, recall};
-use crate::store::{Kind as Mem, Message, Store};
+use crate::store::{Kind as Mem, Message, SelfMemory, Store};
 use crate::think::{self, Knowing, Setting, Thought};
 use crate::voice::{self, Duty};
-use crate::{calc, persona, sleep};
+use crate::{calc, critique, japanese, life, persona, sleep};
 use anyhow::Result;
-use chrono::{Local, TimeZone};
-use std::sync::Arc;
+use chrono::{Local, TimeZone, Timelike};
+use regex::Regex;
+use std::sync::{Arc, LazyLock};
 
 /// Memories that stay in mind from one message to the next.
 const FOCUS: usize = 4;
@@ -35,12 +36,51 @@ pub enum Event {
     Stage(&'static str),
     Thought(Box<Thought>),
     Mood(Box<Mood>),
-    /// A sentence that passed the guard.
     /// A reply she typed and may not send.
     Draft(String),
+    /// A sentence that passed the guard.
     Say(String),
     Done(String),
+    /// She read it and didn't answer.
+    Read,
+    /// She has left the chat until this time.
+    Left(i64),
 }
+
+/// Will she answer at all?
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Stay {
+    Answers,
+    Ignores,
+    /// She says one last thing and goes, for this many minutes.
+    Leaves(i64),
+}
+
+/// Someone in trouble always gets an answer, and so does an apology. Otherwise she's free
+/// to walk out on an insult, or to leave a "lol" from a stranger on read.
+fn temper(kind: Kind, strength: u8, mood: &Mood, text: &str, away: bool, asked: bool, coin: bool) -> Stay {
+    if matches!(kind, Kind::Crisis | Kind::Sad | Kind::Apology | Kind::SincereAi) {
+        return Stay::Answers;
+    }
+    if away {
+        return Stay::Ignores;
+    }
+    let words = text.split_whitespace().count();
+    match kind {
+        Kind::Insult if mood.irritation.max(mood.hurt) > 0.55 => Stay::Leaves(10 + 15 * i64::from(strength.min(3))),
+        Kind::SmallTalk | Kind::Joke if words <= 2 && !text.contains('?') && !asked && mood.bond < 0.35 && coin => Stay::Ignores,
+        _ => Stay::Answers,
+    }
+}
+
+static FORUM: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)@ ?channel\b|\b(forums?|message boards?|image ?boards?|2ch\w*|4chan|5ch\w*|at ?channel|reddit|anonymous(ly)? (post|board|account)\w*|trolls?|threads?|lurk\w*|kuri ?gohan|netizen)\b").unwrap()
+});
+static DIARY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(your|a|the|private|secret) (private |secret )?(diary|journal)\b").unwrap());
+static LATELY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(what'?s new|what (are|were|have) you (been )?(doing|working|reading|up to|thinking)|what did you do|how (was|is) your (day|week|work)|(your|any) (research|notebook|work|ideas?|news)|changed your mind)\b").unwrap()
+});
 
 pub struct Mind {
     pub store: Store,
@@ -52,6 +92,8 @@ pub struct Mind {
     skew: i64,
     /// How many replies she tries out before sending one. 1 streams the first straight out.
     pub drafts: usize,
+    /// Things about this start or the last moment that she'll notice once.
+    pub noticed: Vec<String>,
     /// Drafts thrown away, and replies that needed the fallback line.
     pub redrafts: u32,
     pub fallbacks: u32,
@@ -83,8 +125,12 @@ impl Draft {
 impl Mind {
     pub fn new(store: Store, line: Line, model: Arc<dyn Model>) -> Result<Self> {
         let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-        let m = Self { store, line, model, focus: vec![], clock_matters: true, skew, drafts: 3, redrafts: 0, fallbacks: 0 };
+        let m =
+            Self { store, line, model, focus: vec![], clock_matters: true, skew, drafts: 3, noticed: vec![], redrafts: 0, fallbacks: 0 };
+        let mut m = m;
         persona::seed(&m.store, line, m.now())?;
+        let now = m.now();
+        life::seed(&mut m.store, line, now)?;
         Ok(m)
     }
 
@@ -150,8 +196,13 @@ impl Mind {
         let (history, said) = self.history()?;
         let who = self.who();
         let before = history.iter().rev().filter(|m| m.role == "user").nth(1).filter(|_| history.len() > 2 + warm_up().len());
-        let selves = associate(&self.store.selves()?, text, before.map_or("", |m| &m.text), 4);
+        let own = self.own_past()?;
+        let selves = associate(&own, text, before.map_or("", |m| &m.text), 4);
         let mut scene = self.scene(&who, &mood, &memories, now);
+        let mut lately_hers = self.on_her_mind(text)?;
+        if !lately_hers.is_empty() {
+            scene.push_str(&format!("\n{}", lately_hers.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join("\n")));
+        }
         if !selves.is_empty() {
             let l: Vec<_> = selves.iter().map(|m| format!("- {}", m.0)).collect();
             scene.push_str(&format!("\nFrom your own life, this brings back:\n{}", l.join("\n")));
@@ -192,14 +243,27 @@ impl Mind {
         }
         mood.feel(&i, kind.cause(), now);
         self.store.set_impact(id, &t.kind, &i)?;
+        let away = self.store.meta("away")?.and_then(|t| t.parse::<i64>().ok()).unwrap_or(0) > now;
+        let asked = said.last().is_some_and(|s| s.trim_end().ends_with('?'));
+        let stay = temper(kind, t.strength, &mood, text, away, asked, id % 2 == 0);
+        if away && stay == Stay::Answers {
+            self.store.set_meta("away", "0")?;
+        }
         self.store.save_mood(&mood)?;
         self.store.save_thought(id, &serde_json::to_string(&t)?)?;
         on(Event::Mood(Box::new(mood.clone())));
         on(Event::Thought(Box::new(t.clone())));
 
+        if stay == Stay::Ignores {
+            on(Event::Read);
+            return Ok(String::new());
+        }
         on(Event::Stage("answering"));
         // When someone is hurting, this isn't about her.
         let selves = if matches!(kind, Kind::Sad | Kind::Crisis) { vec![] } else { selves };
+        if matches!(kind, Kind::Sad | Kind::Crisis | Kind::AskMemory | Kind::Maths) {
+            lately_hers.retain(|l| l.0 == 0);
+        }
         let duty = Duty {
             line: self.line,
             kind: Some(kind),
@@ -217,14 +281,178 @@ impl Mind {
             heard: text.to_string(),
         };
         let scene = self.scene(&who, &mood, if duty.unknown { &[] } else { &memories }, now);
-        let notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
+        let mut notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
+        for (_, l) in &lately_hers {
+            notes.push_str(&format!("\n{l}"));
+        }
+        if let Stay::Leaves(_) = stay {
+            notes.push_str("\nYou've had enough. Say so in one cold sentence and end the conversation. Don't ask anything.");
+        }
         let reply = self.speak(&history, &notes, &t, &duty, on)?;
         self.store.add_message(self.now(), true, &reply)?;
+        self.noticed.clear();
+        for (id, _) in lately_hers.iter().filter(|l| l.0 != 0) {
+            self.store.tell(*id)?;
+        }
+        if let Stay::Leaves(minutes) = stay {
+            let back = now + minutes * 60;
+            self.store.set_meta("away", &back.to_string())?;
+            on(Event::Left(back));
+        }
 
         let used: Vec<_> = memories.iter().filter(|m| m.relevance > 0.45).map(|m| (m.kind, m.id)).collect();
         digest::rehearse(&self.store, &used, now)?;
         on(Event::Done(reply.clone()));
         Ok(reply)
+    }
+
+    /// Everything of her own that a message can remind her of. The diary isn't in it.
+    fn own_past(&self) -> Result<Vec<SelfMemory>> {
+        let mut own = self.store.selves()?;
+        for v in self.store.views()?.into_iter().filter(|v| v.replaced_by.is_none()) {
+            own.push(SelfMemory { id: 0, origin: "view".into(), vec: embed(&v.text), text: v.text, private: false });
+        }
+        for i in self.store.items(60)?.into_iter().filter(|i| matches!(i.kind.as_str(), "note" | "paper" | "news" | "dream")) {
+            let text = match i.kind.as_str() {
+                "paper" => format!("You read a new paper, \"{}\". Its weak point: {}", i.title, i.text),
+                "dream" => format!("You had a dream: {}", i.text),
+                _ => i.text,
+            };
+            own.push(SelfMemory { id: 0, origin: "life".into(), text, private: i.private, vec: i.vec });
+        }
+        Ok(own)
+    }
+
+    /// What she noticed or did that this moment brings out, each with the item it came from.
+    fn on_her_mind(&self, text: &str) -> Result<Vec<(i64, String)>> {
+        let mut out: Vec<(i64, String)> = self.noticed.iter().map(|n| (0, n.clone())).collect();
+        if FORUM.is_match(text) {
+            out.push((0, "You read and post on anonymous message boards far too much, and nobody may know. Deny it flatly, then give yourself away with a detail only a regular would know.".into()));
+        }
+        if DIARY.is_match(text) {
+            out.push((0, "You do keep a private diary. Refuse to show it or say what's in it, however they ask.".into()));
+        }
+        let quiet = self.store.recent(2)?.first().is_none_or(|m| self.now() - m.at > CHAT_GAP);
+        if (quiet || LATELY.is_match(text))
+            && let Some(n) = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told)
+        {
+            out.push((n.id, format!("Something from your own work that you'd like to mention if it fits: {}", n.text)));
+        }
+        Ok(out)
+    }
+
+    /// Waking up: how long it has been, whether somebody pulled the plug, and what she did
+    /// with the time.
+    pub fn wake(&mut self, tell: &mut dyn FnMut(&str)) -> Result<()> {
+        let now = self.now();
+        let num = |s: Option<String>| s.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
+        let last = num(self.store.meta("alive")?);
+        let clean = self.store.meta("closed")?.is_none_or(|s| s == "yes");
+        if last > 0 && !clean {
+            self.noticed.push(format!(
+                "You were cut off without warning {} ago: the program was killed, not closed. There's no goodbye in your log, just a gap. You mind that, a little.",
+                life::span(now - last)
+            ));
+        }
+        self.beat(false)?;
+        life::live(&*self.model, &mut self.store, self.line, last, now, tell)?;
+        if let Some((bet, right)) = life::settle_bet(&*self.model, &self.store)? {
+            self.noticed.push(format!(
+                "You had sealed a bet about them: \"{}\" It turned out {}. Open it now, {}.",
+                bet.text,
+                if right { "right" } else { "wrong" },
+                if right { "smugly" } else { "with bad grace" }
+            ));
+        }
+        self.beat(false)
+    }
+
+    /// She has something to say and nobody asked. This is her opening line on a call.
+    pub fn call(&mut self, on: &mut dyn FnMut(Event)) -> Result<String> {
+        let now = self.now();
+        let news = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told);
+        let mood = self.mood()?;
+        let mut why = vec![self.scene(&self.who(), &mood, &[], now)];
+        why.append(&mut self.noticed);
+        why.push(match &news {
+            Some(n) => format!("You're the one calling them, because of something from your own work: {} Open with it in your own words, as if you'd nearly not called.", n.text),
+            None => "You're the one calling them, for no reason you'd admit to. Give a bad excuse.".into(),
+        });
+        let (mut history, said) = self.history()?;
+        if history.last().is_some_and(|m| m.role == "assistant") {
+            history.push(Msg::user("(they pick up)"));
+        } else if let Some(l) = history.last_mut() {
+            l.text.push_str("\n(they pick up)");
+        }
+        let duty = Duty { line: self.line, kind: Some(Kind::Greeting), grounds: why.join(" "), said, ..Duty::default() };
+        let reply = self.speak(&history, &why.join("\n"), &Thought::default(), &duty, on)?;
+        self.store.add_message(self.now(), true, &reply)?;
+        if let Some(n) = news {
+            self.store.tell(n.id)?;
+        }
+        self.store.set_meta("called", &now.to_string())?;
+        on(Event::Done(reply.clone()));
+        Ok(reply)
+    }
+
+    /// Would she call now? Not twice a day, not at night, and only with a reason.
+    pub fn wants_to_call(store: &Store, now: i64) -> Result<bool> {
+        let num = |k: &str| -> Result<i64> { Ok(store.meta(k)?.and_then(|s| s.parse().ok()).unwrap_or(0)) };
+        let hour = Local.timestamp_opt(now, 0).single().map_or(0, |t| t.hour());
+        let last = store.recent(1)?.first().map_or(0, |m| m.at);
+        let news = store.items(80)?.iter().any(|i| i.kind == "news" && !i.told);
+        let reason = news || (store.mood()?.bond > 0.3 && now - last > 3 * 24 * 3600);
+        Ok(last > 0 && reason && (10..22).contains(&hour) && now - num("called")? > 20 * 3600 && num("away")? < now)
+    }
+
+    pub fn declined(&mut self) -> Result<()> {
+        let now = self.now();
+        let mut m = self.mood()?;
+        m.feel(
+            &crate::mood::Impact { valence: -0.1, irritation: 0.1, hurt: 0.08 + 0.1 * m.bond, ..Default::default() },
+            "they declined her call",
+            now,
+        );
+        self.store.save_mood(&m)?;
+        self.store.set_meta("called", &now.to_string())?;
+        self.noticed.push("You called them a moment ago and they declined. You'll pretend it was a wrong number.".into());
+        Ok(())
+    }
+
+    /// Note that she's running, or that she was closed properly.
+    pub fn beat(&self, closing: bool) -> Result<()> {
+        self.store.set_meta("alive", &self.now().to_string())?;
+        self.store.set_meta("closed", if closing { "yes" } else { "no" })
+    }
+
+    /// They talked over her.
+    pub fn cut_off(&mut self) -> Result<()> {
+        let mut m = self.mood()?;
+        m.irritation = (m.irritation + 0.08).min(1.0);
+        self.store.save_mood(&m)?;
+        self.noticed.push("They interrupted you while you were still talking.".into());
+        Ok(())
+    }
+
+    /// The Japanese she says out loud for a reply, and how it sounds.
+    pub fn aloud(&self, reply: &str) -> Result<Option<(String, &'static str)>> {
+        let mood = self.mood()?;
+        let kind = self.store.recent(2)?.into_iter().rev().find(|m| !m.hers).and_then(|m| Kind::parse(&m.kind));
+        let line = japanese::spoken(&*self.model, reply, japanese::manner(&mood))?;
+        Ok(line.map(|l| (l, japanese::delivery(&mood, kind))))
+    }
+
+    /// Read a paper or proof and say what's wrong with it. It becomes part of the chat.
+    pub fn critique(&mut self, title: &str, text: &str, tell: &mut dyn FnMut(&str)) -> Result<String> {
+        self.store.add_message(self.now(), false, &format!("Read this and tell me what's wrong with it: {title}"))?;
+        let found = critique::examine(&*self.model, text, tell)?;
+        let r = critique::verdict(&*self.model, title, &found)?;
+        self.store.add_message(self.now(), true, &r)?;
+        Ok(r)
+    }
+
+    pub fn away(&self) -> Result<Option<i64>> {
+        Ok(self.store.meta("away")?.and_then(|t| t.parse().ok()).filter(|t| *t > self.now()))
     }
 
     /// Working memory: the few things on her mind carry over to the next message.
@@ -460,7 +688,12 @@ impl Mind {
         self.digest()?;
         let (who, now) = (self.who(), self.now());
         self.focus.clear();
-        sleep::sleep(&*self.model, &mut self.store, &who, now, tell)
+        let report = sleep::sleep(&*self.model, &mut self.store, &who, now, tell)?;
+        life::dream(&*self.model, &self.store, self.line, now)?;
+        Ok(match life::predict(&*self.model, &self.store, &who, now)? {
+            Some(mark) => format!("{report}. She sealed a bet about you: {}", &mark[..16]),
+            None => report,
+        })
     }
 
     /// Has a new day started since the last chat she hasn't slept on?
@@ -510,6 +743,38 @@ pub fn own_name(text: &str, before: Option<&str>) -> Option<String> {
     let asked = before.is_some_and(|b| b.to_lowercase().contains("your name") && b.contains('?'));
     let w = text.trim().trim_end_matches(['.', '!']);
     (asked && !w.contains(' ') && w.chars().next().is_some_and(char::is_uppercase)).then(|| w.to_string())
+}
+
+#[cfg(test)]
+mod temper_tests {
+    use super::*;
+
+    #[test]
+    fn she_can_walk_out_but_never_on_someone_in_trouble() {
+        let angry = Mood { irritation: 0.8, ..Mood::default() };
+        assert!(matches!(temper(Kind::Insult, 3, &angry, "you're useless", false, false, true), Stay::Leaves(m) if m > 30));
+        for k in [Kind::Crisis, Kind::Sad, Kind::Apology, Kind::SincereAi] {
+            assert_eq!(temper(k, 3, &angry, "x", true, false, true), Stay::Answers);
+        }
+        assert_eq!(temper(Kind::Greeting, 1, &angry, "hello?", true, false, false), Stay::Ignores, "she's gone");
+        assert_eq!(temper(Kind::Insult, 1, &Mood::default(), "meh", false, false, true), Stay::Answers, "one jab isn't enough");
+    }
+
+    #[test]
+    fn only_strangers_with_nothing_to_say_are_left_on_read() {
+        let m = Mood::default();
+        assert_eq!(temper(Kind::SmallTalk, 1, &m, "lol", false, false, true), Stay::Ignores);
+        assert_eq!(temper(Kind::SmallTalk, 1, &m, "lol", false, true, true), Stay::Answers, "she had asked something");
+        assert_eq!(temper(Kind::Tells, 1, &m, "I'm Sam", false, false, true), Stay::Answers);
+        assert_eq!(temper(Kind::SmallTalk, 1, &Mood { bond: 0.6, ..m }, "lol", false, false, true), Stay::Answers);
+    }
+
+    #[test]
+    fn she_hears_the_word_forum() {
+        assert!(FORUM.is_match("do you post on @channel?") && FORUM.is_match("ever read message boards?"));
+        assert!(!FORUM.is_match("the board of directors") && DIARY.is_match("show me your diary"));
+        assert!(LATELY.is_match("so what have you been working on") && !LATELY.is_match("I worked late"));
+    }
 }
 
 #[cfg(test)]

@@ -58,6 +58,32 @@ pub struct SelfMemory {
     pub vec: Vec<f32>,
 }
 
+/// Something from her own life: a paper she read, a notebook page, a diary entry, a dream,
+/// a bet, or news she'd like to tell.
+#[derive(Debug, Clone, Default)]
+pub struct Item {
+    pub id: i64,
+    pub at: i64,
+    pub kind: String,
+    pub title: String,
+    pub text: String,
+    pub source: String,
+    pub private: bool,
+    pub told: bool,
+    pub vec: Vec<f32>,
+}
+
+/// What she thinks about something, and what she thought before.
+#[derive(Debug, Clone, Default)]
+pub struct View {
+    pub id: i64,
+    pub topic: String,
+    pub text: String,
+    pub because: String,
+    pub at: i64,
+    pub replaced_by: Option<i64>,
+}
+
 /// Which kind of memory an access or a link points at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -97,6 +123,12 @@ CREATE INDEX IF NOT EXISTS accesses_ref ON accesses(kind, ref);
 CREATE TABLE IF NOT EXISTS mood(id INTEGER PRIMARY KEY CHECK(id = 1), json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS thoughts(message INTEGER PRIMARY KEY, json TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sleeps(id INTEGER PRIMARY KEY, at INTEGER NOT NULL, report TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS life(
+  id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,
+  source TEXT NOT NULL, private INTEGER NOT NULL, told INTEGER NOT NULL DEFAULT 0, vec BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS views(
+  id INTEGER PRIMARY KEY, topic TEXT NOT NULL, text TEXT NOT NULL, because TEXT NOT NULL,
+  at INTEGER NOT NULL, replaced_by INTEGER REFERENCES views(id));
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 PRAGMA user_version = 1;
 ";
@@ -346,6 +378,56 @@ impl Store {
 
     pub fn last_thought(&self) -> Result<Option<String>> {
         Ok(self.db.query_row("SELECT json FROM thoughts ORDER BY message DESC LIMIT 1", [], |r| r.get(0)).optional()?)
+    }
+
+    /// The last `n` things from her own life, oldest first.
+    pub fn items(&self, n: usize) -> Result<Vec<Item>> {
+        let mut v =
+            self.rows("SELECT id, at, kind, title, text, source, private, told, vec FROM life ORDER BY id DESC LIMIT ?1", [n], |r| {
+                Ok(Item {
+                    id: r.get(0)?,
+                    at: r.get(1)?,
+                    kind: r.get(2)?,
+                    title: r.get(3)?,
+                    text: r.get(4)?,
+                    source: r.get(5)?,
+                    private: r.get(6)?,
+                    told: r.get(7)?,
+                    vec: from_blob(&r.get::<_, Vec<u8>>(8)?),
+                })
+            })?;
+        v.reverse();
+        Ok(v)
+    }
+
+    pub fn add_item(&self, i: &Item) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO life(at, kind, title, text, source, private, vec) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+            params![i.at, i.kind, i.title, i.text, i.source, i.private, to_blob(&i.vec)],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    pub fn tell(&self, id: i64) -> Result<()> {
+        self.db.execute("UPDATE life SET told = 1 WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn views(&self) -> Result<Vec<View>> {
+        self.rows("SELECT id, topic, text, because, at, replaced_by FROM views ORDER BY id", [], |r| {
+            Ok(View { id: r.get(0)?, topic: r.get(1)?, text: r.get(2)?, because: r.get(3)?, at: r.get(4)?, replaced_by: r.get(5)? })
+        })
+    }
+
+    /// A new view, and the one it replaces. The old one is kept.
+    pub fn add_view(&mut self, v: &View, old: Option<i64>) -> Result<()> {
+        let tx = self.db.transaction()?;
+        tx.execute("INSERT INTO views(topic, text, because, at) VALUES(?1,?2,?3,?4)", params![v.topic, v.text, v.because, v.at])?;
+        let id = tx.last_insert_rowid();
+        if let Some(o) = old {
+            tx.execute("UPDATE views SET replaced_by = ?1 WHERE id = ?2", params![id, o])?;
+        }
+        Ok(tx.commit()?)
     }
 
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
