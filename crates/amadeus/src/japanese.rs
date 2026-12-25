@@ -43,7 +43,7 @@ pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
 }
 
 const GUIDE: &str = "\
-You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp eighteen-year-old researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers and foreign names so that they can be read aloud in Japanese, with no Latin letters. Only the Japanese line.";
+You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers and foreign names so that they can be read aloud in Japanese, with no Latin letters. Only the Japanese line.";
 
 /// Written for this project.
 const SAMPLES: [(Manner, &str, &str); 9] = [

@@ -137,7 +137,7 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
     });
     let messages = vec![
         Msg::system(format!(
-            "You are Makise Kurisu, a neuroscientist of eighteen, alone at work: proud, exact, funny when nobody is watching. {} You write in your lab notebook, in English. Say only what the abstract supports, and mark your own guesses as guesses.",
+            "You are Makise Kurisu, a young neuroscientist, alone at work: proud, exact, funny when nobody is watching. {} You write in your lab notebook, in English. Say only what the abstract supports, and mark your own guesses as guesses.",
             line.edge()
         )),
         Msg::user(format!(
