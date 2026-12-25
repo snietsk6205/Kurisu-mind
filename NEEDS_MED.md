@@ -1,7 +1,8 @@
 # Things only you can do
 
-Nothing here blocks her. Each one has a workaround in place.
+Nothing here blocks her. Each one has a working default.
 
-1. **Your voice notes.** Your private notes repo wasn't attached to this session, so I didn't read them. Her voice comes from research instead. To use them, start a session with that repo attached and ask for `assets/voice.txt` and `assets/thoughts.txt` to be checked against your instructions. The sealed file stays closed.
-2. **Speed on your laptop.** This VM has no GPU, so I couldn't measure an RTX 3050. Run `amadeus doctor` for the real number. If it's under about 10 tokens a second, switch to a smaller model in `~/.config/amadeus/config.toml`.
-3. **Merging.** All of this is on the branch `claude/eager-cray-o9xxh8`, because that's the only one I may push to. The install command in the README names the branch. After you merge it into `main`, remove the `-b claude/eager-cray-o9xxh8` part.
+1. **Pick her voice.** Listen to the six files in [voices/](voices/README.md) and put the name you like in `~/.config/amadeus/config.toml`. The default is `2-low`. I can measure whether speech is clear, but not whether it's *her*.
+2. **Try it on the laptop.** I tested on machines without your graphics card. Run `amadeus bench` for the real speed. Then try the microphone (F2), interrupting her (Esc) and a call with its notification.
+3. **Your voice notes.** Your private notes repository wasn't attached, so I never read it. Her voice comes from research instead.
+4. **Merging.** Everything is on the branch `claude/optimistic-maxwell-hw213b`, the only one I may push to. After you merge it into `main`, remove the `-b` part from the install command in the README.

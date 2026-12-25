@@ -212,6 +212,11 @@ fn verify(args: Vec<String>) -> Result<()> {
     if on("code") {
         code(&mut rep)?;
     }
+    if only == ["code"] {
+        return result(&rep, seed);
+    }
+    // Started here, so that it can be stopped here. One that was already running is left alone.
+    amadeus::llm::connect(&scenes::brain()?.model)?.ready()?;
     let home = fresh_home("exam")?;
     let doctor = Command::new(binary()).arg("doctor").env("AMADEUS_HOME", &home).output()?;
     if !doctor.status.success() {
@@ -257,6 +262,11 @@ fn verify(args: Vec<String>) -> Result<()> {
         critique(&mut rep)?;
     }
 
+    amadeus::llm::stop();
+    result(&rep, seed)
+}
+
+fn result(rep: &Report, seed: u64) -> Result<()> {
     println!("\n==== RESULT   seed={seed} ====");
     for (what, ok, detail) in &rep.0 {
         println!("{}  {what:<44} {detail}", if *ok { "PASS" } else { "FAIL" });

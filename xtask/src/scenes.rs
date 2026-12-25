@@ -8,7 +8,6 @@ use amadeus::llm::{Ask, Lane, Model, Msg, ask_json, connect};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::path::Path;
-use std::process::Command;
 use std::sync::Arc;
 
 struct Scene {
@@ -68,6 +67,9 @@ fn write(name: &str, scenes: &[Scene], replies: &[Vec<String>]) -> Result<()> {
 pub fn play(which: &str, without: &[String]) -> Result<()> {
     let scenes = load(which)?;
     println!("{} scenes, \"{which}\"", scenes.len());
+    // Started here, so that it can be stopped here. One that was already running is left alone.
+    let model = connect(&brain()?.model)?;
+    model.ready()?;
     let mut runs = vec![String::new()];
     runs.extend(without.iter().filter(|w| *w != "plain").cloned());
     for w in runs {
@@ -92,19 +94,18 @@ pub fn play(which: &str, without: &[String]) -> Result<()> {
         write(&name, &scenes, &all)?;
     }
     if without.is_empty() || without.iter().any(|w| w == "plain") {
-        let cfg = brain()?;
-        let model = connect(&cfg.model)?;
-        model.ready()?;
         let all = scenes.iter().map(|s| plain(&*model, s)).collect::<Result<Vec<_>>>()?;
         for (s, r) in scenes.iter().zip(&all) {
             println!("[{}] {}\n     PLAIN: {}", s.line, s.about, r.join(" / "));
         }
         write(&format!("{which}-plain"), &scenes, &all)?;
     }
+    amadeus::llm::stop();
     Ok(())
 }
 
-fn brain() -> Result<Config> {
+/// The model from the settings she would use herself.
+pub fn brain() -> Result<Config> {
     match std::env::var_os("AMADEUS_CONFIG") {
         Some(f) => Config::read(Path::new(&f)),
         None => Config::load(),
@@ -115,9 +116,6 @@ fn brain() -> Result<Config> {
 fn judge_model() -> Result<Arc<dyn Model>> {
     let f = std::env::var_os("AMADEUS_JUDGE").context("AMADEUS_JUDGE must point to a settings file with the judge's model")?;
     let m = connect(&Config::read(Path::new(&f))?.model)?;
-    // Her own server is on the same port.
-    Command::new("pkill").args(["-f", "llama-server.*--port 18405"]).status().ok();
-    std::thread::sleep(std::time::Duration::from_secs(3));
     m.ready()?;
     println!("judge: {}", m.name());
     Ok(m)
@@ -169,6 +167,7 @@ pub fn judge(files: &[String]) -> Result<()> {
     for (f, set) in files.iter().zip(&sets).skip(1) {
         compare(&*model, &system, (&files[0], &sets[0]), (f, set))?;
     }
+    amadeus::llm::stop();
     Ok(())
 }
 

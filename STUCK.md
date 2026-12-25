@@ -53,3 +53,21 @@ Not enough. The language model has read about the story, so the backup version d
 
 ## 25. Compiling llama.cpp with CUDA on Kaggle's CPU machines
 They have no `nvcc`. On the GPU machines CMake can't find the driver library either, until it's given the path of `libcuda.so` by hand.
+
+## 26. Whisper takes as long for two words as for thirty seconds
+It always reads a 30-second window. A one-second sentence took 23 seconds with the large model. The window is now cut to the length of the sound, and the small model is the default.
+
+## 27. "On 25 December 2026, the user stated that ..."
+Facts were filed with that in front. Every note then looked alike to the search, and 5 of 20 were not found. The prompt now forbids it and Rust strips it.
+
+## 28. A check that saw only the ten best memories
+When she was asked about your life, the step that looks for the answer read the same ten notes she had recalled. If the search had missed, the check missed too. It now reads thirty.
+
+## 29. A question about you, filed as a question about her
+"Which bus is mine?" was sorted under the wrong kind, so nobody checked her notes and she guessed. Both kinds are now checked.
+
+## 30. Asking Kaggle or Hugging Face too often
+Both answer "too many requests" for a while. Ask rarely, and keep the models in private Kaggle jobs so that GPU jobs can read them without downloading.
+
+## 31. Judging speech by comparing letters
+"三百九十一" and "391" sound the same and look completely different, which made a perfect sentence score 81% wrong. Numbers are now compared by value.

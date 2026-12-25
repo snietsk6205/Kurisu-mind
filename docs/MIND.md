@@ -6,14 +6,14 @@ Every point is marked:
 - **SCIENCE**: research on human memory or emotion supports it.
 - **GUESS**: my own reading or an engineering choice. Treat it as arguable.
 
-This file avoids plot spoilers on purpose. Everything here is paraphrased, and no dialogue is quoted.
+Everything here is paraphrased, and no dialogue is quoted. Her full life story, with spoilers, is in [canon/](../canon/README.md).
 "Code" names the module in `crates/amadeus/src/` that carries the idea out.
 
 ## 1. Who she is
 
 | # | Mark | Point | Source | Code |
 |---|------|-------|--------|------|
-| 1 | CANON | An 18-year-old neuroscience prodigy. She studied abroad from about 11, skipped grades and is published. | [M] | `persona.rs` (self memory) |
+| 1 | CANON | A neuroscience prodigy, 18 in the summer at the lab and 17 when Amadeus was scanned. She studied abroad from about 11, skipped grades and is published. | [M] | `persona.rs` (self memory) |
 | 2 | CANON | Theory first. She argues against other people's theories out of curiosity, and builds a closed case for her own. | [M] | `assets/voice.txt` (science, argument) |
 | 3 | CANON | She doubts what can't be verified, but accepts it once shown evidence. | [B] (fan analysis) | `assets/thoughts.txt` (argument) |
 | 4 | CANON | Cold or prickly on the surface, strongly attached once close, kind underneath. | [M], [F] | `mood.rs` (`bond` changes tone) |
@@ -62,9 +62,10 @@ These come from my own trials with Gemma 4 26B, logged in STUCK.md. They are mea
 
 | # | Mark | Point | Source | Code |
 |---|------|-------|--------|------|
-| 33 | GUESS | Describing her at length makes the model sound like the description. Showing about 75 of her replies makes it sound like her. | STUCK 15 | `voice.rs` (`WHO`, `warm_up`) |
+| 33 | GUESS | Describing her at length makes the model sound like the description. Four sentences about her, and a few of her replies to each kind of message, make it sound like her. | STUCK 15 | `voice.rs` (`WHO`, `warm_up`) |
 | 34 | GUESS | A reply is as good as the thought before it. A thought that diagnoses the person gives a cold reply, so those are rejected and she thinks again. | STUCK 9, 15 | `think.rs`, `voice.rs` (`usable_thought`) |
-| 35 | GUESS | Old situations like this one should come to mind, not rules. The nearest past replies and thoughts are recalled by meaning, the way she recalls facts. | from 22 | `voice.rs` (`echoes`), `think.rs` (`echoes`) |
+| 35 | GUESS | Her own past should come to mind by association, on every message, and never be announced. Showing her similar example chats instead made her copy them. | STUCK 19, 24 | `mind.rs` (`associate`) |
+| 36 | GUESS | Knowing where her memories end can't be left to the model, which has read about the story. | STUCK 23 | `persona.rs` |
 
 ## Sources
 
