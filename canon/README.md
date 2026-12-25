@@ -19,5 +19,9 @@ What is known about Makise Kurisu, as short facts and analysis in my own words. 
 
 - [M] Moegirlpedia, English machine translation: https://zh.moegirl.org.cn/en/%E7%89%A7%E6%BF%91%E7%BA%A2%E8%8E%89%E6%A0%96
 - [C] ciatr, a Japanese feature on her character: https://ciatr.jp/topics/308710
+- [E1] Episode list of the first series: https://en.wikipedia.org/wiki/List_of_Steins;Gate_episodes
+- [E0] Episode list of Steins;Gate 0: https://en.wikipedia.org/wiki/List_of_Steins;Gate_0_episodes
+- [G0] Plot of the Steins;Gate 0 game: https://scienceadventure.wiki.gg/wiki/Steins;Gate_0_(visual_novel)/Plot
+- [Mh] Moegirlpedia on Hiyajo Maho: https://zh.moegirl.org.cn/en/%E6%AF%94%E5%B1%8B%E5%AE%9A%E7%9C%9F%E5%B8%86
 
 Fan pages mix jokes and spin-off gags with the main story. Those are left out, or marked where they matter.
