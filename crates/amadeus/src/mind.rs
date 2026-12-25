@@ -38,6 +38,7 @@ pub struct Mind {
     pub store: Store,
     model: Arc<dyn Model>,
     focus: Vec<(Mem, i64)>,
+    clock_matters: bool,
     /// Added to the clock, so tests can live through weeks.
     skew: i64,
     /// Drafts thrown away, and replies that needed the fallback line.
@@ -52,7 +53,7 @@ pub fn date(at: i64) -> String {
 impl Mind {
     pub fn new(store: Store, model: Arc<dyn Model>) -> Result<Self> {
         let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-        let m = Self { store, model, focus: vec![], skew, redrafts: 0, fallbacks: 0 };
+        let m = Self { store, model, focus: vec![], clock_matters: true, skew, redrafts: 0, fallbacks: 0 };
         persona::seed(&m.store, m.now())?;
         Ok(m)
     }
@@ -101,7 +102,9 @@ impl Mind {
 
     pub fn turn(&mut self, text: &str, on: &mut dyn FnMut(Event)) -> Result<String> {
         let now = self.now();
+        let last = self.store.recent(1)?.last().map(|m| m.at);
         let id = self.store.add_message(now, false, text)?;
+        self.clock_matters = last.is_none_or(|t| now - t > CHAT_GAP) || about_time(text);
 
         on(Event::Stage("remembering"));
         let vec = embed(text);
@@ -214,8 +217,13 @@ impl Mind {
     }
 
     fn scene(&self, who: &str, mood: &Mood, memories: &[Remembered], now: i64) -> String {
-        let time = Local.timestamp_opt(now, 0).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
-        let mut s = format!("It's {} on {}. You're talking to {who}.\nYour mood: {}.", time, date(now), mood.colour());
+        // Shown all the time, the clock makes her nag people to go to bed.
+        let mut s = String::new();
+        if self.clock_matters {
+            let time = Local.timestamp_opt(now, 0).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
+            s.push_str(&format!("It's {time} on {}. ", date(now)));
+        }
+        s.push_str(&format!("You're talking to {who}.\nYour mood: {}.", mood.colour()));
         let notes: Vec<_> =
             memories.iter().filter(|m| m.relevance > 0.22 || m.id < 0).take(8).map(|m| format!("- {}", think::line(m, now))).collect();
         if notes.is_empty() {
@@ -238,18 +246,22 @@ impl Mind {
         who: &str,
         now: i64,
     ) -> String {
-        let (direction, examples) = voice::moment(kind);
+        let direction = voice::moment(kind).0;
+        let examples = voice::examples(kind, now as usize / 7);
         let mut s = vec![self.scene(who, mood, if t.knows == Some(false) { &[] } else { memories }, now)];
         if !selves.is_empty() {
             let l: Vec<_> =
                 selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private: hint at most, never state it)" } else { "" })).collect();
             s.push(format!("About yourself:\n{}", l.join("\n")));
         }
-        s.push(format!("What it does to you: {}.\nWhat you think: {}", t.feeling.trim_end_matches('.'), t.thought));
+        s.push(format!("What it does to you: {}.", t.feeling.trim_end_matches('.')));
+        if voice::usable_thought(&t.thought) {
+            s.push(format!("What you think: {}", t.thought));
+        }
         if !t.hold_back.is_empty() {
             s.push(format!("What you keep to yourself: {}", t.hold_back));
         }
-        if t.knows.is_none() && kind != Kind::Crisis {
+        if t.knows.is_none() && kind != Kind::Crisis && voice::usable_point(&t.point) {
             s.push(format!("Your point: {}", t.point));
         }
         if let Some(x) = sum {
@@ -402,6 +414,13 @@ fn fallback(d: &Duty, best: Option<String>) -> String {
         return format!("{}. That's what I have.", a.trim_end_matches('.'));
     }
     best.unwrap_or_else(|| "...Give me a second. I had a reply and it was terrible.".into())
+}
+
+fn about_time(text: &str) -> bool {
+    let re = regex::Regex::new(
+        r"(?i)\b(time|date|day|today|tonight|tomorrow|yesterday|morning|evening|night|late|early|week\w*|month|year|hours?|o'clock)\b",
+    );
+    re.unwrap().is_match(text)
 }
 
 /// "I'm Sam", "my name is Sam", or a bare "Sam" when she just asked.
