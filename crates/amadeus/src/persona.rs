@@ -65,13 +65,43 @@ static LATER: LazyLock<[Regex; 2]> = LazyLock::new(|| {
     [Regex::new(&format!("(?i){both}")).unwrap(), Regex::new(&format!("(?i){both}|{summer}")).unwrap()]
 });
 
+/// People and things from her life, the ways they're called, and a word that's in her own
+/// memory of them.
+static NAMES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
+    [
+        ("maho|hiyajo", "Hiyajo Maho"),
+        ("leskinen|viktor chondria|your (professor|boss|institute|university)", "Leskinen"),
+        ("salieri", "Salieri"),
+        ("okabe|okarin|rintarou?|hououin|kyou?ma", "Okabe Rintaro runs"),
+        ("mayuri|mayushii|shiina", "Shiina Mayuri"),
+        ("hashida|itaru|daru", "Hashida"),
+        ("suzuha|tennouji|braun", "Amane Suzuha"),
+        ("faris|rumiho", "Faris"),
+        ("ruka|urushibara", "Urushibara"),
+        ("moeka|kiryu", "Kiryu"),
+        ("sern", "SERN"),
+        ("christina", "Christina"),
+        ("future gadget|your lab|akihabara", "television repair shop"),
+        ("d-?mails?|(your|the lab's) microwave|phone ?wave", "microwave"),
+        ("your (time )?machine|time leap", "device that sends"),
+        ("your (theory|research)", "turn a memory into data"),
+        ("your paper", "paper"),
+    ]
+    .map(|(said, noted)| (Regex::new(&format!(r"(?i)\b({said})\b")).unwrap(), noted))
+    .into()
+});
+
 /// Does a message name somebody or something from her life? Then it's worth looking up
 /// what she knows, question or not.
 pub fn names_someone(text: &str) -> bool {
-    static KNOWN: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(maho|hiyajo|leskinen|viktor chondria|salieri|okabe|rintaro|mayuri|shiina|hashida|itaru|daru|suzuha|faris|rumiho|ruka|urushibara|moeka|kiryu|tennouji|sern|future gadget|d-?mails?|akihabara)\b").unwrap()
-    });
-    KNOWN.is_match(text)
+    NAMES.iter().any(|n| n.0.is_match(text))
+}
+
+/// Her own memory of each person or thing they named, two at most. Nothing private, and
+/// nothing for a name from outside her world line.
+pub fn known_by_name(own: &[crate::store::SelfMemory], text: &str) -> Vec<String> {
+    let of = |noted: &str| own.iter().find(|m| !m.private && m.text.contains(noted)).map(|m| m.text.clone());
+    NAMES.iter().filter(|n| n.0.is_match(text)).filter_map(|n| of(n.1)).take(2).collect()
 }
 
 /// Something in this sentence that she couldn't know and that nobody has told her.
@@ -128,6 +158,31 @@ pub fn seed(store: &Store, line: Line, now: i64) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn she_knows_who_they_mean() {
+        let own = |l: Line| -> Vec<_> {
+            l.core()
+                .into_iter()
+                .map(|(private, t)| crate::store::SelfMemory { id: 0, origin: String::new(), text: t.into(), private, vec: vec![] })
+                .collect()
+        };
+        for (line, said, want) in [
+            (Line::Amadeus, "i bet Maho is the smart one", "senior"),
+            (Line::Amadeus, "What's your professor hiding?", "Leskinen"),
+            (Line::Lab, "morning Christina", "I'm not Christina"),
+            (Line::Lab, "so your machine is the reason a dictatorship happens", "device"),
+            (Line::Lab, "What happened between you and Okabe at the end?", "mad scientist"),
+        ] {
+            let k = known_by_name(&own(line), said);
+            assert!(k.iter().any(|m| m.contains(want)), "{said}: {k:?}");
+        }
+        assert!(known_by_name(&own(Line::Amadeus), "do you know Okabe?").is_empty(), "nobody has told her");
+        for n in NAMES.iter() {
+            let known = |l| own(l).iter().any(|m| !m.private && m.text.contains(n.1));
+            assert!(known(Line::Lab) || known(Line::Amadeus), "no memory of {}", n.1);
+        }
+    }
 
     #[test]
     fn seeding_twice_changes_nothing() {

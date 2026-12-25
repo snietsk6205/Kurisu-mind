@@ -124,31 +124,6 @@ impl Mood {
             _ => "composed",
         }
     }
-
-    /// How the mood should show, as instructions she can act on.
-    /// None when nothing is strong enough to notice.
-    pub fn colour(&self) -> Option<String> {
-        let mut s: Vec<String> = Vec::new();
-        let why = if self.cause.is_empty() { String::new() } else { format!(" ({})", self.cause) };
-        match (self.hurt, self.irritation) {
-            (h, _) if h >= 0.45 => s.push(format!("still properly hurt{why}, so guarded and brief, and not pretending it's fine")),
-            (h, _) if h >= 0.2 => s.push(format!("still a little hurt{why}, so cooler than usual")),
-            (_, i) if i >= 0.45 => s.push(format!("irritated{why}, so clipped and sharp")),
-            (_, i) if i >= 0.22 => s.push(format!("mildly irritated{why}")),
-            _ => {}
-        }
-        if self.embarrassment >= 0.3 {
-            s.push("flustered and trying to hide it".into());
-        }
-        if self.concern >= 0.3 {
-            s.push("a bit worried about them, so kinder than usual, but not bringing it up unless they do".into());
-        }
-        match self.bond {
-            b if b > 0.6 => s.push("fond of them, and would deny it".into()),
-            _ => {}
-        }
-        (!s.is_empty()).then(|| s.join("; "))
-    }
 }
 
 #[cfg(test)]
@@ -168,7 +143,7 @@ mod tests {
         let mut next = m.clone();
         next.settle(1_000_000 + 12 * 3600);
         assert!(next.hurt > 0.45, "still hurt after twelve hours: {}", next.hurt);
-        assert!(next.colour().unwrap().contains("called her work a joke"));
+        assert!(next.cause.contains("called her work a joke"));
         let mut later = m.clone();
         later.settle(1_000_000 + 21 * 24 * 3600);
         assert!(later.hurt < 0.01, "three weeks heals it");

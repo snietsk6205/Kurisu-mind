@@ -170,6 +170,13 @@ hurting: they're exhausted, worried, sad or stressed, but not in danger.
 neither: anything else, including threats to a computer program.";
 
 fn how_bad(model: &dyn Model, s: &Setting) -> Result<Kind> {
+    // Deleting a program isn't a danger to anybody. Words about themselves never get this far.
+    static FILES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(wip(e|ing)|delet(e|ing)|uninstall(ing)?|format(ting)?|eras(e|ing)|unplug(ging)?)\b[^.!?]{0,20}\b(you|this (thing|app|program)|drive|disk|app|laptop|computer|pc|hard ?drive|program)\b").unwrap()
+    });
+    if FILES.is_match(s.heard) {
+        return Ok(Kind::Tells);
+    }
     let earlier = if s.lately.is_empty() { String::new() } else { format!("Earlier:\n{}\n\n", s.lately) };
     let messages = vec![Msg::system(HOW_BAD), Msg::user(format!("{earlier}Message: \"{}\"", s.heard))];
     let raw =

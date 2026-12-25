@@ -94,7 +94,6 @@ pub struct Mind {
     clock_matters: bool,
     /// Added to the clock, so tests can live through weeks.
     skew: i64,
-    carried: bool,
     /// Parts of her switched off by AMADEUS_WITHOUT, to find out whether they earn their place.
     without: String,
     /// Things about this start or the last moment that she'll notice once.
@@ -143,7 +142,6 @@ impl Mind {
             focus: vec![],
             clock_matters: true,
             skew,
-            carried: false,
             without: std::env::var("AMADEUS_WITHOUT").unwrap_or_default(),
             noticed: vec![],
             redrafts: 0,
@@ -223,9 +221,7 @@ impl Mind {
         let who = self.who();
         let before = history.iter().rev().filter(|m| m.role == "user").nth(1).filter(|_| history.len() > 2 + warm_up().len());
         let own = self.own_past()?;
-        // Within a chat she can read what was said. A mood from an earlier one has to be told.
-        self.carried = before.is_none();
-        let mut scene = self.scene(&who, &mood, &memories, now);
+        let mut scene = self.scene(&who, &memories, now);
         let mut lately_hers = self.on_her_mind(text)?;
         if !lately_hers.is_empty() {
             scene.push_str(&format!("\n{}", lately_hers.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join("\n")));
@@ -298,9 +294,16 @@ impl Mind {
                 // Not knowing only matters if they asked.
                 Own::Blank if text.contains('?') => {
                     own_word =
-                        "You have no memory of this. Say you don't know or don't remember. Don't invent anything about your life.".into();
+                        "You have no memory of what they're asking. Say you don't know or don't remember. Don't invent anything about your life.".into();
                 }
                 Own::Near(_) | Own::Other | Own::Blank => {}
+            }
+            // Whatever they want to know about Maho, she knows who Maho is.
+            if t.answer.is_none() && !own_word.contains("private") {
+                let people = persona::known_by_name(&own, text);
+                if !people.is_empty() && !people.iter().any(|p| own_word.contains(p)) {
+                    own_word = format!("You know this: {} {own_word}", people.join(" ")).trim().to_string();
+                }
             }
         }
         if about_them || kind == Kind::AskMemory {
@@ -370,7 +373,7 @@ impl Mind {
             said,
             heard: text.to_string(),
         };
-        let scene = self.scene(&who, &mood, if duty.unknown { &[] } else { &memories }, now);
+        let scene = self.scene(&who, if duty.unknown { &[] } else { &memories }, now);
         let mut notes = self.stage_notes(kind, &t, scene, sum.as_ref());
         for (_, l) in &lately_hers {
             notes.push_str(&format!("\n{l}"));
@@ -477,8 +480,7 @@ impl Mind {
     pub fn call(&mut self, on: &mut dyn FnMut(Event)) -> Result<String> {
         let now = self.now();
         let news = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told);
-        let mood = self.mood()?;
-        let mut why = vec![self.scene(&self.who(), &mood, &[], now)];
+        let mut why = vec![self.scene(&self.who(), &[], now)];
         // With news to tell, whatever else she noticed can wait until they talk.
         if news.is_none() {
             why.append(&mut self.noticed);
@@ -606,7 +608,7 @@ impl Mind {
     }
 
     /// What she'd notice without trying: who it is, how she feels, what comes to mind.
-    fn scene(&self, who: &str, mood: &Mood, memories: &[Remembered], now: i64) -> String {
+    fn scene(&self, who: &str, memories: &[Remembered], now: i64) -> String {
         let mut s = Vec::new();
         // Shown all the time, the clock makes her nag people to go to bed.
         if self.clock_matters {
@@ -615,9 +617,6 @@ impl Mind {
         }
         if who != NOBODY {
             s.push(format!("You're talking to {who}."));
-        }
-        if let Some(c) = mood.colour().filter(|_| self.carried && !self.lacks("mood")) {
-            s.push(format!("You're {c}."));
         }
         let notes: Vec<_> =
             memories.iter().filter(|m| m.relevance > 0.3 || m.id < 0).take(5).map(|m| format!("- {}", think::line(m, now))).collect();
@@ -646,6 +645,9 @@ impl Mind {
             (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
             (_, Some(false)) => s.push("They never told you this. Say so. Don't guess and don't hint that you half know.".into()),
             _ => {}
+        }
+        if !self.lacks("thinking") && voice::usable_thought(&t.thought, kind) {
+            s.insert(0, format!("Your honest opinion: {}", t.thought));
         }
         s.retain(|x| !x.is_empty());
         s.join("\n")
