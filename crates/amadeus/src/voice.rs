@@ -123,6 +123,12 @@ re!(
     r"\b(you'?re|you are|back) (back|again)\b|\b(oh|hm+|it'?s),? you( again)?[.?!,]|\byou again\b|\bevery time (we|you)\b|\bwelcome back\b|\bthis time\b|\bas (usual|always)\b|\bstill (up|here|awake)\b"
 );
 re!(UNLESS, r"\bunless\b");
+// The model's favourite way in. It fits everything, so it says nothing.
+re!(
+    STOCK,
+    r"\b(that'?s|what|quite|pretty|very|such) (a |an |the |some |quite |pretty |very |really |rather )*(\w+ly )?(bold|loaded|massive|huge|big|dangerous|classic|lazy|strange|odd|weird|vague|terrible|tricky|trick|impossible|dramatic|specific|interesting|wild|sweeping|baseless|absurd)?,? ?(leap|assumption|claim|question|accusation|premise|fallacy|trap|hypothesis|opening( line| move| statement)?|subjective)\b|\bbold of you\b|\bis (a )?subjective( term)?\b|\b(first conversation|someone (who )?(just|hasn'?t|you'?ve just|you don'?t)|(we|we'?ve|you'?ve|you) (literally )?(only |just |barely )+(just )?(met|started talking|got here|showed up|walked in))\b"
+);
+re!(CRUDE, r"\b(bull)?shit(ty)?\b|\bfuck\w*|\basshole\b");
 re!(
     TIC,
     r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|are you trying to|what makes you ask|why do you (need|care|even)|where did you even hear|what's (with|this with)|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
@@ -182,7 +188,9 @@ pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> 
         Some(Kind::Goodbye) => "Take the one that lets them go with something dry. Rule out sulking.",
         Some(Kind::Joke) => "Take the one that plays along and tops the joke.",
         Some(Kind::GoodNews) => "Take the one that's really glad for them, badly hidden.",
-        _ => "Take the one with the most curiosity or cheek.",
+        _ => {
+            "Take the one with a definite opinion or an odd, exact detail that only she would come up with. Rule out any line that only asks back."
+        }
     };
     let met = if d.new_here() { "They've only just met: rule out any line that pretends otherwise. " } else { "" };
     let ask = format!(
@@ -198,10 +206,6 @@ pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> 
 
 /// Someone is new until she has answered them this often.
 const NEW: usize = 3;
-
-/// Nearly every example has the ease of an old argument. With a stranger that reads as
-/// hostility, or as a past they don't have.
-pub const JUST_MET: &str = "You and this person have only just met, so there's no \"again\" and no shared past. You're dry and curious with them, and only sharp if they've earned it.";
 
 /// What this reply must do, beyond sounding right.
 #[derive(Debug, Clone, Default)]
@@ -304,6 +308,12 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
     }
     if d.said.iter().any(|s| shares_run(sentence, s, 5)) {
         out.push("you already said that earlier in this chat".into());
+    }
+    if let Some(m) = STOCK.find(sentence).filter(|_| d.kind != Some(Kind::Affection)) {
+        out.push(format!("\"{}\" is a stock phrase, say what you actually think of it", m.as_str()));
+    }
+    if CRUDE.is_match(sentence) {
+        out.push("too crude for you".into());
     }
     // Every reply with an "unless" in it is a habit, not a voice.
     if UNLESS.is_match(sentence) && d.said.iter().rev().take(5).any(|s| UNLESS.is_match(s)) {

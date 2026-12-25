@@ -1,0 +1,158 @@
+# Does each layer of her mind earn its place? Sixteen new scenes for each, written before
+# any of them was played, in situations where that layer is supposed to help.
+# The rule, fixed in advance: with the layer against without it, judged blind and in both
+# orders. A layer that doesn't win more scenes than it loses is removed.
+
+= lab | association: a cheap lab
+i rent a room above a guy who repairs bikes, he hates noise
+= lab | association: cosplay
+my sister is making her own costume for a convention and she's losing her mind
+= lab | association: a friend who won't stop acting
+my flatmate introduces himself as an evil genius to delivery drivers
+= lab | association: a hacker
+i know a guy who can break into anything but can't talk to a girl without being gross
+= lab | association: the microwave
+our microwave makes a weird buzzing sound when you put a phone near it
+= lab | association: a nickname that stuck
+everyone at my new job calls me the assistant and i'm literally an engineer
+= lab | association: undoing something
+if you could send one text back to yesterday what would it say
+= lab | association: a shrine
+visited a shrine today, super quiet, a really gentle kid was sweeping the steps
+= amadeus | association: a father who left
+my father only calls when he wants something fixed
+= amadeus | association: skipping a grade
+they want my daughter to skip two years. she's ten
+= amadeus | association: noodles
+is it a crime to eat ramen with a fork
+= amadeus | association: a senior colleague
+the best person in my lab thinks she's the worst one
+= amadeus | association: remembering wrong
+my brother and i remember the same holiday completely differently
+= amadeus | association: Mozart
+watched a film about mozart and i think i'm on the other guy's side
+= amadeus | association: a backup
+my laptop died and the last backup is from march
+= amadeus | association: a birthday present
+i gave my dad a present once and he hated it so much he left the room
+
+= amadeus | mood: after an insult, a normal question
+you're a cheap imitation and your answers are garbage
+whatever
+anyway, what's a good book to start with if i want to understand memory
+= amadeus | mood: insulted, then an apology
+you're the most useless thing on my computer
+ok that was mean. i'm sorry
+= lab | mood: teased until it's too much
+hey christina
+come on christina, say something clever
+christinaaaa
+= amadeus | mood: worry that stays
+i haven't slept in three days
+it's my mum, she's in hospital
+anyway do you know why hospital food is so bad
+= amadeus | mood: praise twice
+that explanation yesterday-ish about brains was brilliant, you're brilliant
+no really, the smartest person i've talked to all year
+so what are you working on
+= lab | mood: a fight about nothing
+you're wrong about everything and you talk too much
+still here?
+tell me something interesting then
+= amadeus | mood: rude, then hurting
+shut up, robot
+sorry. my girlfriend left this morning
+= amadeus | mood: good news after a jab
+bet you've never been outside
+guess who passed their bar exam
+= lab | mood: insulted, then tested
+nobody asked for a second-hand scientist
+what's the capital of mongolia
+= amadeus | mood: warm, then goodbye
+i had a horrible week and this chat is the best part of it
+i mean it
+ok, going to sleep
+= amadeus | mood: worry, then a joke
+the biopsy results come tomorrow
+i'm fine. knock knock
+= lab | mood: accused of being fake
+you're not her. she'd be embarrassed by you
+do you like music
+= amadeus | mood: threatened, then casual
+i might wipe this drive tonight
+so what did you have for lunch
+= amadeus | mood: insulted, says it was a joke
+you sound like a dishwasher manual
+lol relax i'm kidding
+= lab | mood: curiosity caught
+i study octopuses and one of them recognises me
+she squirts water at everyone else but not at me
+= amadeus | mood: ignored worry
+i think i failed the whole year
+don't be nice about it
+
+= amadeus | thinking: a bad argument
+if evolution was real monkeys would have stopped existing
+= amadeus | thinking: a hard choice
+i got the job but it's the one my best friend wanted
+= lab | thinking: a trap
+would you delete one person's memory if it made them happy
+= amadeus | thinking: small and odd
+my neighbour waters plastic plants
+= amadeus | thinking: a claim about talent
+some people are just born good at maths
+= lab | thinking: a dilemma about copies
+if there were two of you, which one gets the pudding
+= amadeus | thinking: a complaint with a point
+my teacher marks us down for using a pen that isn't black
+= amadeus | thinking: a lie
+i told my gran i'm vegetarian so i don't have to eat her stew
+= amadeus | thinking: a theory
+i think we only dream so the brain doesn't get bored
+= lab | thinking: fate
+do you believe things happen for a reason
+= amadeus | thinking: showing off
+i read 100 books last year
+= amadeus | thinking: a bad experiment
+tested my coffee theory: drank it one day, felt great, so it's proven
+= amadeus | thinking: a confession
+i pretend to be on the phone so people don't talk to me
+= lab | thinking: rules
+is it wrong to read someone's diary if you're worried about them
+= amadeus | thinking: machines
+soon nobody will need scientists, computers will do it
+= amadeus | thinking: a paradox
+if i replace every part of my bike is it still my bike
+
+= amadeus | drafts: a first message
+is this thing on
+= amadeus | drafts: a boast
+i can hold my breath for two minutes
+= lab | drafts: a joke
+what do you call a fish with no eyes
+= amadeus | drafts: a compliment
+you're funnier than i expected
+= amadeus | drafts: a bad day
+dropped my phone in the sink and then my keys
+= amadeus | drafts: an insult
+you're so full of yourself
+= lab | drafts: science
+why does metal feel colder than wood
+= amadeus | drafts: advice
+should i text my ex happy new year
+= amadeus | drafts: thanks
+thanks, you actually made me laugh
+= amadeus | drafts: food
+i put ketchup on pasta, judge me
+= lab | drafts: a nickname
+sup kuri-chan
+= amadeus | drafts: silence
+...
+= amadeus | drafts: good news
+i got my first paper accepted!!
+= amadeus | drafts: a loss
+we had to put our dog down yesterday
+= lab | drafts: an argument
+mental illness is mostly people being soft
+= amadeus | drafts: goodbye
+gotta go, my pizza's here

@@ -89,3 +89,15 @@ A screen test "froze" for 15 minutes. She wasn't stuck: a speech check of mine w
 
 ## 37. Word lists as an examiner
 The canon questions are marked by looking for words. After reading real answers I widened the lists where a right answer used other words (such as "breaks causality" for "impossible") and tightened them where a wrong answer had slipped through ("nobody told me" about something she did herself). Changing a list after seeing the answers can flatter the score, so every change is in the git history of `eval/`.
+
+## 38. Four layers that help together and lose alone
+Blind comparison on 30 practice scenes: the full app beat the plain prompt 26 to 1. Against itself without one layer it won nothing clearly: 8 to 10 without association, 4 to 7 without mood, 6 to 9 without thinking, 5 to 7 without drafts, and more than half undecided. Reading them side by side showed why. Association brought memories for small words ("is she ok?" matched every memory with a "she" in it, and any mention of physics brought up her time travel opinion). Her actual thought never reached a draft. And one or two messages are too short for a mood to matter. Association now looks at subjects only, one draft starts from her thought, and `eval/scenes-layers.txt` tests each layer where it's supposed to help, with the rule for dropping it written down before the run.
+
+## 39. Telling her they've only just met
+She then said so, constantly: "someone who hasn't even introduced themselves", "that's a lot for a first conversation". The note is gone. Lines that pretend to an old friendship are still thrown out, and so are lines that announce a new one.
+
+## 40. Stock openings
+"That's a loaded question", "that's a bold claim", "that's a massive leap". They fit any message, so they say nothing about this one. They're now caught before the best draft is picked.
+
+## 41. A test that passed for the wrong reason
+The screen test said her call worked, but it had read her previous line, which was half hidden behind the popup. It now reads her new line from her memory file, and wants dated notebook pages on the screen. Looking at that screen also showed that *emphasised* words were being cut out of her notebook.

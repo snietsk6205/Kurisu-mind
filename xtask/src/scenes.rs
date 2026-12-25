@@ -53,7 +53,7 @@ fn plain(model: &dyn Model, s: &Scene) -> Result<Vec<String>> {
     Ok(out)
 }
 
-fn write(name: &str, scenes: &[Scene], replies: &[Vec<String>]) -> Result<()> {
+fn write(name: &str, scenes: &[&Scene], replies: &[Vec<String>]) -> Result<()> {
     let v: Vec<Value> =
         scenes.iter().zip(replies).map(|(s, r)| json!({"line": s.line, "about": s.about, "says": s.says, "replies": r})).collect();
     let f = root().join(format!("eval-out/{name}.json"));
@@ -74,8 +74,12 @@ pub fn play(which: &str, without: &[String]) -> Result<()> {
     runs.extend(without.iter().filter(|w| *w != "plain").cloned());
     for w in runs {
         let name = if w.is_empty() { format!("{which}-her") } else { format!("{which}-without-{w}") };
+        // Scenes written for one layer are called "layer: ...". Without that layer, only they are played.
+        let own = format!("{w}: ");
+        let mine = |s: &&Scene| w.is_empty() || !scenes.iter().any(|s| s.about.starts_with(&own)) || s.about.starts_with(&own);
+        let part: Vec<&Scene> = scenes.iter().filter(mine).collect();
         let mut all = Vec::new();
-        for (i, s) in scenes.iter().enumerate() {
+        for (i, s) in part.iter().enumerate() {
             let home = fresh_home("scene")?;
             // SAFETY: nothing else in this program runs or reads the environment meanwhile.
             unsafe { std::env::set_var("AMADEUS_WITHOUT", &w) };
@@ -91,14 +95,14 @@ pub fn play(which: &str, without: &[String]) -> Result<()> {
             }
             all.push(r);
         }
-        write(&name, &scenes, &all)?;
+        write(&name, &part, &all)?;
     }
     if without.is_empty() || without.iter().any(|w| w == "plain") {
         let all = scenes.iter().map(|s| plain(&*model, s)).collect::<Result<Vec<_>>>()?;
         for (s, r) in scenes.iter().zip(&all) {
             println!("[{}] {}\n     PLAIN: {}", s.line, s.about, r.join(" / "));
         }
-        write(&format!("{which}-plain"), &scenes, &all)?;
+        write(&format!("{which}-plain"), &scenes.iter().collect::<Vec<_>>(), &all)?;
     }
     amadeus::llm::stop();
     Ok(())
@@ -161,7 +165,7 @@ pub fn judge(files: &[String]) -> Result<()> {
     let model = judge_model()?;
     let system = format!("{JUDGE}{}", canon()?);
     let sets = files.iter().map(|f| read(f)).collect::<Result<Vec<_>>>()?;
-    for (f, set) in files.iter().zip(&sets) {
+    for (f, set) in files.iter().zip(&sets).filter(|(f, _)| !f.starts_with("layers")) {
         score(&*model, &system, f, set)?;
     }
     for (f, set) in files.iter().zip(&sets).skip(1) {
@@ -224,7 +228,8 @@ fn compare(model: &dyn Model, system: &str, a: (&str, &[Value]), b: (&str, &[Val
         "required": ["why", "better"], "additionalProperties": false});
     let (mut wins, mut losses, mut unsure) = (0, 0, 0);
     println!("\n== {} against {}", a.0, b.0);
-    for (x, y) in a.1.iter().zip(b.1) {
+    // The second file may hold only some of the scenes.
+    for (x, y) in b.1.iter().filter_map(|y| Some((a.1.iter().find(|x| x["about"] == y["about"])?, y))) {
         let mut firsts = Vec::new();
         let mut why = String::new();
         for (p, q) in [(x, y), (y, x)] {

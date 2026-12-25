@@ -7,7 +7,7 @@ use crate::embed::embed;
 use crate::llm::{Ask, Lane, Model, Msg};
 use crate::mood::Mood;
 use crate::persona::Line;
-use crate::recall::{Query, Remembered, associate, recall};
+use crate::recall::{Query, Remembered, associate, recall, reminded};
 use crate::store::{Kind as Mem, Message, SelfMemory, Store};
 use crate::think::{self, Knowing, Own, Setting, Thought};
 use crate::voice::{self, Duty};
@@ -224,7 +224,7 @@ impl Mind {
         let who = self.who();
         let before = history.iter().rev().filter(|m| m.role == "user").nth(1).filter(|_| history.len() > 2 + warm_up().len());
         let own = self.own_past()?;
-        let selves = if self.lacks("association") { vec![] } else { associate(&own, text, before.map_or("", |m| &m.text), 4) };
+        let selves = if self.lacks("association") { vec![] } else { reminded(&own, text, before.map_or("", |m| &m.text), 3) };
         let mut scene = self.scene(&who, &mood, &memories, now);
         let mut lately_hers = self.on_her_mind(text)?;
         if !lately_hers.is_empty() {
@@ -365,9 +365,6 @@ impl Mind {
         let mut notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
         for (_, l) in &lately_hers {
             notes.push_str(&format!("\n{l}"));
-        }
-        if duty.new_here() && self.noticed.is_empty() && !matches!(kind, Kind::Sad | Kind::Crisis) {
-            notes.push_str(&format!("\n{}", voice::JUST_MET));
         }
         if !own_word.is_empty() {
             notes.push_str(&format!("\n{own_word}"));
@@ -717,8 +714,11 @@ impl Mind {
         let kind = duty.kind.unwrap_or(Kind::SmallTalk);
         let quiet = self.lacks("thinking");
         let fit = |x: &str, say: &str| if !quiet && voice::usable_thought(x, kind) { format!("{say} {x}") } else { String::new() };
-        let moods =
-            [String::new(), fit(&t.hold_back, "Something you'd never admit, though it nearly shows:"), fit(&t.feeling, "How you feel:")];
+        let moods = [
+            fit(&t.thought, "Your honest opinion:"),
+            fit(&t.hold_back, "Something you'd never admit, though it nearly shows:"),
+            String::new(),
+        ];
         let mut good: Vec<String> = Vec::new();
         for i in 0..self.drafts {
             let n = format!("{}\n{notes}", moods[i % moods.len()]);
