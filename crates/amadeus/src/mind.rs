@@ -425,7 +425,7 @@ impl Mind {
 
     /// Waking up: how long it has been, whether somebody pulled the plug, and what she did
     /// with the time.
-    pub fn wake(&mut self, tell: &mut dyn FnMut(&str)) -> Result<()> {
+    pub fn wake(&mut self, tell: &mut dyn FnMut(&str) -> bool) -> Result<()> {
         let now = self.now();
         let num = |s: Option<String>| s.and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
         let last = num(self.store.meta("alive")?);

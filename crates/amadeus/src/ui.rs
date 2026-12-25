@@ -734,7 +734,8 @@ impl Worker {
         self.send(Out::Idle);
     }
 
-    fn start(&mut self) -> Result<()> {
+    /// What they wrote while she was still waking up goes into `early`.
+    fn start(&mut self, rx: &Receiver<Cmd>, early: &mut Vec<Cmd>) -> Result<()> {
         let tx = self.tx.clone();
         self.mind.digest()?;
         if self.o.auto_sleep && self.mind.needs_sleep()? {
@@ -743,6 +744,8 @@ impl Worker {
         self.mind.wake(&mut |s| {
             let s = if s == "reading" { "she's finishing a paper" } else { "she's finishing a page in her notebook" };
             tx.send(Out::Ev(Ev::Stage(s))).ok();
+            early.extend(rx.try_iter());
+            early.is_empty()
         })
     }
 
@@ -839,10 +842,17 @@ impl Worker {
     }
 
     fn run(mut self, rx: Receiver<Cmd>) {
-        if let Err(e) = self.start() {
+        let mut early = Vec::new();
+        if let Err(e) = self.start(&rx, &mut early) {
             self.send(Out::Error(format!("{e:#}")));
         }
         self.settle();
+        for cmd in early {
+            if let Err(e) = self.obey(cmd) {
+                self.send(Out::Error(format!("{e:#}")));
+            }
+            self.settle();
+        }
         let mut last = Instant::now();
         let mut rang = false;
         loop {

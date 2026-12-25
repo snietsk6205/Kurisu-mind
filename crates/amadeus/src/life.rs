@@ -98,17 +98,20 @@ fn entries(feed: &str) -> Vec<Paper> {
 }
 
 /// Live through the time since she was last here. Returns how many stretches she used.
-pub fn live(model: &dyn Model, store: &mut Store, line: Line, from: i64, now: i64, tell: &mut dyn FnMut(&str)) -> Result<usize> {
+pub fn live(model: &dyn Model, store: &mut Store, line: Line, from: i64, now: i64, tell: &mut dyn FnMut(&str) -> bool) -> Result<usize> {
     let gone = now - from;
     if from == 0 || gone < NAP {
         return Ok(0);
     }
     let n = (gone / (10 * HOUR)).clamp(1, 3);
     for i in 0..n {
+        // Somebody is waiting. She finishes the page she's on and puts the pen down.
+        if !tell("reading") && i > 0 {
+            return Ok(i as usize);
+        }
         let at = from + gone * (i + 1) / (n + 1);
         let turn = store.items(1000)?.iter().filter(|x| x.kind == "note").count();
         let g = &GOALS[turn % GOALS.len()];
-        tell("reading");
         let seen: Vec<String> = store.items(1000)?.into_iter().map(|x| x.source).collect();
         let paper = papers(g.search).into_iter().find(|p| !seen.contains(&p.link));
         tell("writing in her notebook");

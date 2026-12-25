@@ -380,7 +380,7 @@ fn pipe(cfg: &Config) -> Result<()> {
         writeln!(o, "{v}").and_then(|_| o.flush()).ok();
     };
     mind.digest()?;
-    mind.wake(&mut |_| {})?;
+    mind.wake(&mut |_| true)?;
     let (mut mouth, mut ear, mut last) = (None, None, String::new());
     out(json!({"ready": true, "mood": mind.mood()?}));
     for line in std::io::stdin().lock().lines() {

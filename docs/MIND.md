@@ -66,6 +66,7 @@ These come from my own trials with Gemma 4 26B, logged in STUCK.md. They are mea
 | 34 | GUESS | A reply is as good as the thought before it. A thought that diagnoses the person gives a cold reply, so those are rejected and she thinks again. | STUCK 9, 15 | `think.rs`, `voice.rs` (`usable_thought`) |
 | 35 | GUESS | Her own past should come to mind by association, on every message, and never be announced. Showing her similar example chats instead made her copy them. | STUCK 19, 24 | `mind.rs` (`associate`) |
 | 36 | GUESS | Knowing where her memories end can't be left to the model, which has read about the story. | STUCK 23 | `persona.rs` |
+| 37 | GUESS | Whose life a question is about has to be settled before asking whether she knows the answer. Hers goes to her own memories, yours to her notes about you, and a blank in one must not count as a blank in the other. | STUCK 32 | `mind.rs`, `think.rs` (`own`, `check`) |
 
 ## Sources
 
