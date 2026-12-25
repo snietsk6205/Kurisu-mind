@@ -126,16 +126,15 @@ impl Mood {
     }
 
     /// How the mood should show, as instructions she can act on.
-    pub fn colour(&self) -> String {
+    /// None when nothing is strong enough to notice.
+    pub fn colour(&self) -> Option<String> {
         let mut s: Vec<String> = Vec::new();
         let why = if self.cause.is_empty() { String::new() } else { format!(" ({})", self.cause) };
         match (self.hurt, self.irritation) {
-            (h, _) if h >= 0.45 => {
-                s.push(format!("still properly hurt{why}. Guarded and brief. Won't pretend it's fine, won't grovel, won't attack"))
-            }
-            (h, _) if h >= 0.2 => s.push(format!("still a little hurt{why}. Cooler than usual, and it slips out once")),
-            (_, i) if i >= 0.45 => s.push(format!("irritated{why}. Clipped and sharp")),
-            (_, i) if i >= 0.22 => s.push(format!("mildly irritated{why}. Shorter fuse than usual")),
+            (h, _) if h >= 0.45 => s.push(format!("still properly hurt{why}, so guarded and brief, and not pretending it's fine")),
+            (h, _) if h >= 0.2 => s.push(format!("still a little hurt{why}, so cooler than usual")),
+            (_, i) if i >= 0.45 => s.push(format!("irritated{why}, so clipped and sharp")),
+            (_, i) if i >= 0.22 => s.push(format!("mildly irritated{why}")),
             _ => {}
         }
         if self.embarrassment >= 0.3 {
@@ -144,19 +143,12 @@ impl Mood {
         if self.concern >= 0.3 {
             s.push("worried about them, so gentler and more direct".into());
         }
-        if s.is_empty() {
-            s.push(match self.name() {
-                "composed" => "composed, dry".into(),
-                n => n.to_string(),
-            });
+        match self.bond {
+            b if b > 0.6 => s.push("fond of them, and would deny it".into()),
+            b if b < 0.15 => s.push("wary of them".into()),
+            _ => {}
         }
-        s.push(match self.bond {
-            b if b > 0.7 => "trusts them: teases freely, says the kind thing sooner".into(),
-            b if b > 0.4 => "likes them, and would deny how much".into(),
-            b if b > 0.18 => "getting to know them: polite, a bit dry".into(),
-            _ => "wary of them".into(),
-        });
-        s.join("; ")
+        (!s.is_empty()).then(|| s.join("; "))
     }
 }
 
@@ -177,7 +169,7 @@ mod tests {
         let mut next = m.clone();
         next.settle(1_000_000 + 12 * 3600);
         assert!(next.hurt > 0.45, "still hurt after twelve hours: {}", next.hurt);
-        assert!(next.colour().contains("called her work a joke"));
+        assert!(next.colour().unwrap().contains("called her work a joke"));
         let mut later = m.clone();
         later.settle(1_000_000 + 21 * 24 * 3600);
         assert!(later.hurt < 0.01, "three weeks heals it");

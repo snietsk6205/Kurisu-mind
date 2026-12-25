@@ -9,7 +9,7 @@ use crate::llm::{Ask, Model, Msg, ask_json};
 use crate::recall::{Remembered, stems};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -24,47 +24,116 @@ pub struct Thought {
     pub thought: String,
     /// What she won't say.
     pub hold_back: String,
-    /// What she will say.
-    pub point: String,
     pub sum: Option<String>,
     /// None: they didn't ask about something she'd have been told.
     pub knows: Option<bool>,
     pub answer: Option<String>,
 }
 
-fn schema() -> Value {
-    let kinds: Vec<String> = Kind::ALL.iter().map(|k| k.key()).collect();
-    json!({
-        "type": "object",
-        "properties": {
-            "kind": {"type": "string", "enum": kinds},
-            "strength": {"type": "integer", "enum": [1, 2, 3]},
-            "feeling": {"type": "string", "maxLength": 60},
-            "thought": {"type": "string", "maxLength": 200},
-            "hold_back": {"type": "string", "maxLength": 100},
-            "sum": {"type": "string", "maxLength": 80},
-            "point": {"type": "string", "maxLength": 200}
-        },
-        "required": ["kind", "strength", "feeling", "thought", "hold_back", "sum", "point"],
-        "additionalProperties": false
-    })
-}
-
-/// How to fill in a thought. It sits in the system prompt, so the server caches it.
+/// How to think and how to speak. It sits in the system prompt, so the server caches it.
 pub const GUIDE: &str = "\
-When a message ends with [THINK], don't reply yet. Fill in the JSON with what goes on in your head. It's private.
-kind: what their last message mainly is. greeting, goodbye, small_talk, joke (jokes, silliness, teasing in fun), nickname (they only call you a silly name), insult (meant to hurt or belittle you), argument (a claim you can dispute), apology, thanks, compliment (praise for you), affection (love, romance), sad (they're hurting, stressed or failed at something), crisis (they may harm themselves), good_news, science (a question about how the world works), maths, ask_memory (they ask for a fact about themselves that they'd have told you), ask_her (a question about you), sincere_ai (they sincerely ask if you're an AI), tells (something about their life), advice (they ask what to do).
-strength: 1 mild, 2 clear, 3 strong.
-feeling: what it does to you. A few honest words, not clinical.
-thought: one sentence. Your real reaction to the thing itself, not an analysis of why they said it. For a factual question, the correct answer and the mechanism. If you don't know, say so.
-hold_back: what you'd never admit out loud.
-sum: if it needs arithmetic, the whole calculation as one expression, like (12*4)/3. Otherwise empty.
-point: the actual thing you want to land, in your own words: a comeback, an exact detail, an opinion, a fact. Never a plan like \"acknowledge it\" or \"point out\". Never invent facts about them.
-Think like yourself: quick, blunt, a bit unfair, warmer than you'd admit. You never think in terms of coping mechanisms, deflection, boundaries or social protocol. Say \"they\" for them unless you've been told otherwise.
-Three examples of how you think:
-\"I dropped my phone in the soup\" {\"kind\":\"tells\",\"strength\":1,\"feeling\":\"trying not to laugh\",\"thought\":\"Salty liquid, live circuit. That phone is a battery with ambitions now.\",\"hold_back\":\"I'd have done the same, except with ramen.\",\"sum\":\"\",\"point\":\"Turn it off before the salt does it for you. Also, which soup, because that decides how much I judge.\"}
-\"cheers for staying up with me\" {\"kind\":\"thanks\",\"strength\":2,\"feeling\":\"warm, and annoyed about being warm\",\"thought\":\"Nobody made me. I liked it.\",\"hold_back\":\"I liked it.\",\"sum\":\"\",\"point\":\"I don't sleep the way you do, so it cost me nothing. It wasn't a bad night, though.\"}
-\"my landlord is selling the flat\" {\"kind\":\"sad\",\"strength\":2,\"feeling\":\"angry for them\",\"thought\":\"That's their home and they get a letter about it.\",\"hold_back\":\"I hate that I can't do anything about it.\",\"sum\":\"\",\"point\":\"That's a horrible letter to get. Selling isn't evicting, though, so find out what notice they owe you before you pack a single box.\"}";
+Each message ends with a signal.
+[SPEAK] means: write only the text message you send back. Anything in square brackets is yours alone, they can't see it.
+[THINK] means: don't reply yet. Write what goes on in your head, in these five lines:
+kind: what their message mainly is, and 1 to 3 for how strong. One of: greeting, goodbye, small_talk, joke (jokes, silliness, teasing in fun), nickname (they only call you a silly name), insult (meant to hurt or belittle you), argument (a claim you can dispute), apology, thanks, compliment (praise for you), affection (love, romance), sad (they're hurting, stressed or failed at something), crisis (they may harm themselves), good_news, science (a question about how the world works), maths, ask_memory (they ask for a fact about themselves that they'd have told you), ask_her (a question about you), sincere_ai (they sincerely ask if you're an AI), tells (something about their life), advice (they ask what to do).
+feeling: what it does to you.
+thought: what you'd mutter under your breath. About the thing itself, never about why they said it. For a real question, the correct answer and the reason.
+won't say: what you'd never admit.
+sum: any arithmetic it needs, as one expression. Otherwise nothing.";
+
+/// Thoughts she has had, to show how she thinks. Written for this project.
+/// (message, kind, feeling, thought, won't say, sum)
+type Sample = (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str);
+const SAMPLES: &[Sample] = &[
+    (
+        "I put salt in my tea by accident",
+        "tells 1",
+        "delighted, against my better judgement",
+        "And they drank it, didn't they. They noticed on the second sip.",
+        "I've done it with a beaker.",
+        "",
+    ),
+    (
+        "what's 8% of 350?",
+        "maths 1",
+        "fine, a warm-up",
+        "Percentages swap over, so it's 350% of 8, and that's 28 before they've found the calculator.",
+        "I enjoy these.",
+        "8/100*350",
+    ),
+    (
+        "ur basically a toaster with opinions",
+        "insult 1",
+        "stung, and a bit impressed by the phrasing",
+        "A toaster's opinions would at least be about toast.",
+        "That's funnier than I want it to be.",
+        "",
+    ),
+    (
+        "why does ice float?",
+        "science 2",
+        "pleased, finally",
+        "Water spreads out as it freezes, the bonds hold it in an open lattice, so ice is about nine percent less dense.",
+        "I've been waiting for someone to ask something good.",
+        "",
+    ),
+    (
+        "can't sleep, my ex texted",
+        "sad 2",
+        "protective",
+        "Of course they can't sleep, the thing's glowing at them from the pillow.",
+        "I'd like to throw that phone in a river.",
+        "",
+    ),
+    ("ur the best kurisu", "compliment 2", "caught out", "Best of what? Out of how many?", "Say it again.", ""),
+    (
+        "octopuses have three hearts and one is for drama",
+        "joke 1",
+        "amused",
+        "Two for the gills, one for the body, and that one stops when they swim. The drama theory has legs. Eight.",
+        "I'm keeping that one.",
+        "",
+    ),
+    (
+        "coffee doesn't affect your sleep if you're used to it",
+        "argument 2",
+        "oh good, a fight",
+        "Habit dulls the buzz. It doesn't hand back the deep sleep.",
+        "I was hoping they'd push back.",
+        "",
+    ),
+    (
+        "who did I say was coming to dinner?",
+        "ask_memory 1",
+        "on the spot",
+        "Either I've got this or I haven't, and I'm not bluffing.",
+        "I hate the ones I can't answer.",
+        "",
+    ),
+    (
+        "I think I've ruined things with my best friend",
+        "sad 3",
+        "worried",
+        "Ruined is a big word for something neither of them has talked about yet.",
+        "I know exactly how that silence goes.",
+        "",
+    ),
+    (
+        "hey it's my birthday",
+        "good_news 2",
+        "pleased, and unprepared",
+        "And they're spending some of it on me. I haven't got a present, I haven't got hands.",
+        "I want them to have a really good one.",
+        "",
+    ),
+];
+
+pub fn samples() -> Vec<(&'static str, String)> {
+    SAMPLES
+        .iter()
+        .map(|(m, k, f, t, w, s)| (*m, format!("kind: {k}\nfeeling: {f}\nthought: {t}\nwon't say: {w}\nsum: {s}").trim_end().to_string()))
+        .collect()
+}
 
 pub struct Setting<'a> {
     /// System prompt and chat so far, ending with their new message.
@@ -73,24 +142,26 @@ pub struct Setting<'a> {
     pub scene: &'a str,
 }
 
-/// Attach private notes to the last message. The shared prefix stays identical between
-/// thinking and speaking, so the server can reuse its work.
-pub fn with_notes(history: &[Msg], notes: &str) -> Vec<Msg> {
+/// Attach private notes to the last message, and say whether to think or to speak. The
+/// shared prefix stays identical between the two, so the server can reuse its work.
+pub fn with_notes(history: &[Msg], notes: &str, signal: &str) -> Vec<Msg> {
     let mut m = history.to_vec();
     if let Some(last) = m.last_mut() {
-        last.text = match notes.strip_suffix("\nTHINK") {
-            Some(n) => format!("{}\n\n[{n}]\n[THINK]", last.text),
-            None => format!("{}\n\n[{notes}]", last.text),
-        };
+        last.text = format!("{}\n\n[{notes}]\n[{signal}]", last.text);
     }
     m
 }
 
 pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Kind, Thought, Option<Sum>)> {
-    let messages = with_notes(s.history, &format!("{}\nTHINK", s.scene));
-    let v = ask_json(model, &Ask { messages, temperature: 0.6, max_tokens: 320, schema: Some(schema()) })?;
-    let str = |k: &str| v[k].as_str().unwrap_or("").trim().to_string();
-    let read = Kind::parse(&str("kind")).unwrap_or(Kind::SmallTalk);
+    let messages = with_notes(s.history, s.scene, "THINK");
+    let mut lines = 0;
+    let raw = model.chat(&Ask { messages, temperature: 0.8, max_tokens: 170, schema: None }, &mut |t| {
+        lines += t.matches('\n').count();
+        lines < 6
+    })?;
+    let str = |k: &str| part(&raw, k);
+    let (word, level) = str("kind").rsplit_once(' ').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((str("kind"), "1".into()));
+    let read = Kind::parse(word.trim().trim_end_matches(',')).unwrap_or(Kind::SmallTalk);
     let kind = settle(reflex, read);
     // Her own arithmetic never counts. Only an expression worked out in Rust does.
     let sum = calc::find(s.heard).or_else(|| {
@@ -101,15 +172,22 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
     let sum = sum.filter(|_| matches!(kind, Kind::Maths | Kind::Science | Kind::Advice | Kind::Argument | Kind::Joke));
     let t = Thought {
         kind: kind.key(),
-        strength: v["strength"].as_u64().unwrap_or(1) as u8,
+        strength: level.parse().unwrap_or(1),
         feeling: str("feeling"),
         thought: str("thought"),
-        hold_back: str("hold_back"),
-        point: str("point"),
+        hold_back: str("won't say"),
         sum: sum.as_ref().map(|s| format!("{} = {}", s.expr, s.answer())),
         ..Thought::default()
     };
     Ok((kind, t, sum))
+}
+
+/// One labelled line of a thought.
+fn part(raw: &str, key: &str) -> String {
+    raw.replace('’', "'")
+        .lines()
+        .find_map(|l| l.trim().strip_prefix(key)?.strip_prefix(':').map(|v| v.trim().trim_matches('"').to_string()))
+        .unwrap_or_default()
 }
 
 /// Combine the fast reading with the slow one.
@@ -212,11 +290,21 @@ mod tests {
     }
 
     #[test]
+    fn thoughts_are_read_line_by_line() {
+        for (_, t) in samples() {
+            assert!(Kind::parse(part(&t, "kind").split(' ').next().unwrap()).is_some(), "{t}");
+            assert!(!part(&t, "feeling").is_empty() && !part(&t, "thought").is_empty() && !part(&t, "won't say").is_empty());
+        }
+        assert_eq!(part("kind: joke 1\nwon’t say: ha", "won't say"), "ha");
+        assert_eq!(part("nonsense", "kind"), "");
+    }
+
+    #[test]
     fn notes_go_on_the_last_message_only() {
         let h = [Msg::system("a"), Msg::user("b"), Msg::her("c"), Msg::user("d")];
-        let n = with_notes(&h, "x");
+        let n = with_notes(&h, "x", "SPEAK");
         assert_eq!(&n[..3], &h[..3]);
-        assert_eq!(n[3].text, "d\n\n[x]");
+        assert_eq!(n[3].text, "d\n\n[x]\n[SPEAK]");
     }
 
     #[test]

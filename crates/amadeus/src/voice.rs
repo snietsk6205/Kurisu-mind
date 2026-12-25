@@ -44,7 +44,7 @@ pub fn moment(kind: Kind) -> (&'static str, &'static [(&'static str, &'static st
             ],
         ),
         Kind::Joke => (
-            "Take the joke seriously and find its flaw, or top it. A grudging point for a good one.",
+            "They're being funny. Play. Step inside the joke and push it one step further, or cross-examine the story as if it were true. Give a good one a grudging point. Never explain why it's impossible, never explain the joke, never lecture.",
             &[
                 (
                     "I microwaved soup without exploding it. basically a scientist",
@@ -284,7 +284,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|variables? in (this|the) equation|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     ROMANCE,
@@ -300,7 +300,7 @@ re!(
 );
 re!(
     SHARED,
-    r"\b(you (told|said|mentioned|promised|asked) (me|that|to me|it|last|before|yesterday|once)|you'?ve (told|mentioned|said)|last time (you|we)|remember when|like (you said|we discussed)|the other day|when we (first|last))\b"
+    r"\b(you (told|said|mentioned|promised|asked) (me|that|to me|it|last|before|yesterday|once)|you'?ve (told|mentioned|said)|last time (you|we)|i('ve| have)? (already )?(told|warned|asked) you|how many times|(a|the) (hundredth|thousandth|second|third|nth) time|remember when|like (you said|we discussed)|the other day|when we (first|last))\b"
 );
 re!(STAGE, r"\*[^*\n]{1,80}\*|\((sighs?|laughs?|smirks?|blush\w*|pauses?|looks?[^)]*|rolls?[^)]*)\)");
 re!(REF, r"\b(emergency|crisis|helpline|hotline|988|999|112|911)\b");
@@ -314,25 +314,23 @@ re!(
     CLINICAL,
     r"\b(they'?re|he'?s|she'?s|they are) (using|trying|testing|lashing|deflecting|seeking|attempting|being (sincere|unpredictable|dramatic))\b|coping|defen[cs]e mechanism|deflect\w*|logical fallacy|boundar(y|ies)|protocol|emotional state|validat\w+|displacement|common trope|(negligible|chaotic) variable|acute stress|ruminat\w*|physiological response|sincer(e|ity)\b"
 );
-re!(
-    STAGE_PLAN,
-    r"^\W*(to )?(acknowledg|point(ing)? out|correct(ing)?|ask(ing)? (for|about|what|if)|defend|address|express|offer|provide|remind|focus|keep it|tell them|let them know|explain|respond|accept)"
-);
-
 /// Thoughts about managing the person, rather than about what they said, make her sound
 /// like a counsellor. Those never reach the reply.
 pub fn usable_thought(t: &str) -> bool {
     !t.is_empty() && !CLINICAL.is_match(t)
 }
 
-pub fn usable_point(p: &str) -> bool {
-    usable_thought(p) && !STAGE_PLAN.is_match(p)
+/// Most moments need no direction: the warm-up already shows how she talks. These do,
+/// because getting them wrong matters.
+pub fn direction(kind: Kind) -> Option<&'static str> {
+    matches!(kind, Kind::Crisis | Kind::Sad | Kind::Affection | Kind::SincereAi | Kind::Science | Kind::Joke).then(|| moment(kind).0)
 }
 
-/// A few examples at a time, a different few each time, so none of them wears a groove.
-pub fn examples(kind: Kind, turn: usize) -> Vec<(&'static str, &'static str)> {
-    let all = moment(kind).1;
-    (0..all.len().min(3)).map(|i| all[(turn + i) % all.len()]).collect()
+/// Every example as chat turns, mixed so no two of a kind sit together. She hears herself
+/// talk before the real chat starts, which teaches a voice better than describing one.
+pub fn warm_up() -> Vec<(&'static str, &'static str)> {
+    let longest = Kind::ALL.iter().map(|k| moment(*k).1.len()).max().unwrap_or(0);
+    (0..longest).flat_map(|i| Kind::ALL.iter().filter_map(move |k| moment(*k).1.get(i).copied())).collect()
 }
 
 /// What this reply must do, beyond sounding right.
@@ -374,7 +372,10 @@ pub fn clean(s: &str) -> String {
         s = s.trim_start().strip_prefix(p).unwrap_or(&s).to_string();
     }
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    let t = s.trim();
+    // One "..." in the middle is a slip of the tongue. At the end it's a tic.
+    let t = s.trim().trim_end_matches('.');
+    let t = if t.len() < s.trim().len() { format!("{t}.") } else { t.to_string() };
+    let t = t.as_str();
     // A reply wrapped in quotation marks is the model quoting itself.
     match t.strip_prefix('"').and_then(|x| x.strip_suffix('"')) {
         Some(inner) if !inner.contains('"') => inner.to_string(),
@@ -396,9 +397,40 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
         out.push("you already said that earlier in this chat".into());
     }
     if first && stale_opening(sentence, d) {
-        out.push(format!("don't open with \"{}\" again", sentence.split_whitespace().take(2).collect::<Vec<_>>().join(" ")));
+        out.push(format!("don't open with \"{}\" again", opening(sentence)));
     }
     out
+}
+
+/// Popular nonsense a small model repeats with confidence, and what is really true.
+/// Mentioning a myth to knock it down is fine.
+const MYTHS: &[(&str, &str)] = &[
+    (
+        r"(three|3|five|5|seven|7)[- ]second (memory|attention)|memory (span )?of (a few|three|3|five|5) seconds",
+        "goldfish remember things for months",
+    ),
+    (r"(only|just) (use|using) (10|ten) ?(%|percent)", "people use all of their brain"),
+    (r"(left|right)[- ]brain(ed)? (person|people|thinker)|creative right (brain|hemisphere)", "nobody is left-brained or right-brained"),
+    (
+        r"(don'?t|doesn'?t|never|can'?t) (grow|make|regenerate) (any )?new (brain cells|neurons)",
+        "at least some animals grow new neurons as adults, and for people it's debated",
+    ),
+    (r"lightning never strikes", "lightning often strikes the same place twice"),
+    (r"(see|seen|visible) (it )?from (space|the moon)", "the Great Wall can't be seen from the Moon"),
+    (r"sugar (makes|causes|gives) .{0,20}hyper", "trials found that sugar doesn't make children hyperactive"),
+    (r"glass is (a|really a|actually a) (slow|liquid)", "glass is an amorphous solid"),
+    (r"dopamine (is|=) (the )?(pleasure|happiness|happy)", "dopamine is more about wanting and learning than pleasure"),
+    (
+        r"\b(lose|losing) (most|half|\d+%) of (your|their|our) (body )?heat through (your|the|their|our) head",
+        "the head loses about its fair share of heat",
+    ),
+];
+
+fn myth(sentence: &str) -> Option<&'static str> {
+    static M: LazyLock<Vec<(Regex, &str)>> =
+        LazyLock::new(|| MYTHS.iter().map(|(p, t)| (Regex::new(&format!("(?i){p}")).unwrap(), *t)).collect());
+    let denied = ["myth", "n't ", "not true", "nonsense", "wrong", "false", "debunk"].iter().any(|w| sentence.to_lowercase().contains(w));
+    M.iter().find(|(r, _)| !denied && r.is_match(sentence)).map(|(_, t)| *t)
 }
 
 /// Things she must never say, in words she can use to fix them.
@@ -409,6 +441,9 @@ pub fn faults(sentence: &str, d: &Duty) -> Vec<String> {
         if d.kind != Some(Kind::Crisis) {
             out.push(format!("\"{}\" is assistant talk", m.as_str()));
         }
+    }
+    if let Some(truth) = myth(sentence) {
+        out.push(format!("that's a myth: {truth}"));
     }
     if ROMANCE.is_match(sentence) {
         out.push("this is a friendship, not a romance".into());
@@ -489,6 +524,11 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
         out.push("object to the nickname".into());
     }
     out
+}
+
+/// The first two words of a reply.
+pub fn opening(reply: &str) -> String {
+    reply.split_whitespace().take(2).collect::<Vec<_>>().join(" ")
 }
 
 /// Her openings get repetitive if nobody watches. True if this opening was just used.
@@ -573,10 +613,7 @@ mod tests {
         for t in ["They're using a joke to deflect from the failure.", "It's a common coping mechanism."] {
             assert!(!usable_thought(t), "{t}");
         }
-        assert!(!usable_point("Acknowledge the thanks but keep it short."));
-        assert!(usable_point("A sample size of one proves nothing."));
-        assert_eq!(examples(Kind::Joke, 5).len(), 3);
-        assert!(examples(Kind::Crisis, 1).is_empty());
+        assert!(usable_thought("A sample size of one proves nothing."));
     }
 
     #[test]
@@ -584,8 +621,16 @@ mod tests {
         let d = Duty { grounds: "Sam's cat is called Miso".into(), ..Duty::default() };
         assert!(faults("You told me the cat is called Miso.", &d).is_empty());
         assert!(!faults("Remember when we went to Kyoto?", &d).is_empty());
+        assert!(!faults("I've told you a thousand times.", &d).is_empty());
         assert!(!faults("I just drank my coffee.", &d).is_empty());
         assert!(!faults("I'm a real person.", &d).is_empty());
+    }
+
+    #[test]
+    fn myths_are_caught_unless_she_is_debunking_them() {
+        let d = Duty::default();
+        assert!(!faults("He's got a three-second memory span, what did you expect?", &d).is_empty());
+        assert!(faults("The three-second memory thing is a myth, they remember for months.", &d).is_empty());
     }
 
     #[test]
@@ -612,6 +657,7 @@ mod tests {
     #[test]
     fn cleaning() {
         assert_eq!(clean("*sighs* \"Fine.\" 🙄"), "Fine.");
+        assert_eq!(clean("Don't make it weird..."), "Don't make it weird.");
         assert_eq!(clean("Kurisu: No — obviously."), "No, obviously.");
     }
 }

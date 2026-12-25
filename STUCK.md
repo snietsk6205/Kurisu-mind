@@ -8,3 +8,10 @@ Don't repeat these.
 | 2 | Speculative decoding (Gemma 4 MTP draft head) on CPU | 6.08 tokens/s against 6.10 without it. About half the drafts were rejected | Dropped. Shorter prompts and a cached prefix instead |
 | 3 | Gemma 4 E4B as her main model | Works, but the voice is a cold robot ("feline variable") | Gemma 4 26B-A4B, a mixture of experts: much better voice at a usable speed |
 | 4 | Regex lookahead in `appraise.rs` | Rust's `regex` has no lookaround | Two plain patterns |
+| 5 | llama-server with default prompt caching next to an 11 GB model on 16 GB of RAM | Killed by the kernel: it keeps up to 8 GB of old prompts | `--cache-ram 256 --ctx-checkpoints 4` |
+| 6 | Style examples inside her private notes | She copied them, or leaked the notes | Examples became chat turns before the real chat, plus a `[SPEAK]` signal to match `[THINK]` |
+| 7 | One "point" per thought | The first idea is the dullest one, or a stage direction like "acknowledge it" | Three angles and a choice between them |
+| 8 | A page of private notes (mood, feeling, direction, point, rules) before each reply | Her worst voice. The same model with no notes was much funnier | Notes cut to a memory, a strong mood and one honest thought |
+| 9 | Thoughts as a JSON form | Filling in a form puts the model in analyst mode: "operant conditioning", "coping mechanism" | Plain muttered lines, taught by example turns |
+| 10 | Gemma 4 12B as the main model | Slower than the 26B mixture on CPU, and stiffer | Kept as an option for smaller machines |
+| 11 | Gemma 4 26B Q4 with llama.cpp's fast CPU layout on 16 GB of RAM | Killed: it needs a second copy in RAM | `--no-repack`, memory-mapped: fits, 5.6 tokens/s |

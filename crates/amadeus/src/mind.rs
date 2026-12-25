@@ -20,6 +20,8 @@ const FOCUS: usize = 4;
 /// Messages of the current chat she still hears word for word.
 const VERBATIM: usize = 14;
 const FACTS: usize = 10;
+/// What her notes call someone who hasn't given a name yet.
+const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
 /// After this long, old messages aren't "this chat" any more.
 const CHAT_GAP: i64 = 4 * 3600;
@@ -46,6 +48,23 @@ pub struct Mind {
     pub fallbacks: u32,
 }
 
+/// Practice before the real chat: how she talks, and now and then how she thinks.
+fn warm_up() -> Vec<Msg> {
+    let mut thoughts = think::samples().into_iter();
+    let mut out = Vec::new();
+    for (i, (them, her)) in voice::warm_up().into_iter().enumerate() {
+        out.push(Msg::user(format!("{them}\n[SPEAK]")));
+        out.push(Msg::her(her));
+        if i % 5 == 2
+            && let Some((m, t)) = thoughts.next()
+        {
+            out.push(Msg::user(format!("{m}\n[THINK]")));
+            out.push(Msg::her(t));
+        }
+    }
+    out
+}
+
 pub fn date(at: i64) -> String {
     Local.timestamp_opt(at, 0).single().map(|t| t.format("%A %-d %B %Y").to_string()).unwrap_or_default()
 }
@@ -63,7 +82,7 @@ impl Mind {
     }
 
     pub fn who(&self) -> String {
-        self.store.meta("name").ok().flatten().unwrap_or_else(|| "the user".into())
+        self.store.meta("name").ok().flatten().unwrap_or_else(|| NOBODY.into())
     }
 
     pub fn mood(&self) -> Result<Mood> {
@@ -83,12 +102,17 @@ impl Mind {
         while recent.first().is_some_and(|m| m.hers) {
             recent.remove(0);
         }
+        h.extend(warm_up());
+        let start = h.len();
         for m in recent {
             let role = if m.hers { "assistant" } else { "user" };
             match h.last_mut() {
                 Some(l) if l.role == role => l.text = format!("{}\n{}", l.text, m.text),
                 _ => h.push(if m.hers { Msg::her(m.text) } else { Msg::user(m.text) }),
             }
+        }
+        if let Some(first) = h.get_mut(start) {
+            first.text = format!("[Everything above was with other people, on other days. A new chat starts here.]\n{}", first.text);
         }
         let said = self.store.recent(24)?.into_iter().filter(|m| m.hers).map(|m| m.text).collect();
         Ok((h, said))
@@ -122,12 +146,7 @@ impl Mind {
 
         if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
             on(Event::Stage("checking what she really knows"));
-            let last = history
-                .iter()
-                .rev()
-                .find(|m| m.role == "assistant")
-                .map(|m| format!("(You had just said: \"{}\")\n", m.text))
-                .unwrap_or_default();
+            let last = said.last().map(|r| format!("(You had just said: \"{r}\")\n")).unwrap_or_default();
             match think::check(&*self.model, text, &last, &memories, now)? {
                 Knowing::Yes(a) => {
                     kind = Kind::AskMemory;
@@ -166,13 +185,14 @@ impl Mind {
             grounds: memories
                 .iter()
                 .map(|m| think::line(m, now))
-                .chain(history.iter().skip(1).map(|m| m.text.clone()))
+                .chain(history.iter().skip(1 + warm_up().len()).map(|m| m.text.clone()))
                 .collect::<Vec<_>>()
                 .join(" "),
             said,
             heard: text.to_string(),
         };
-        let notes = self.stage_notes(kind, &t, &mood, &memories, &selves, sum.as_ref(), &who, now);
+        let scene = self.scene(&who, &mood, if duty.unknown { &[] } else { &memories }, now);
+        let notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
         let reply = self.speak(&history, &notes, &duty, on)?;
         self.store.add_message(self.now(), true, &reply)?;
 
@@ -216,71 +236,58 @@ impl Mind {
         Ok(())
     }
 
+    /// What she'd notice without trying: who it is, how she feels, what comes to mind.
     fn scene(&self, who: &str, mood: &Mood, memories: &[Remembered], now: i64) -> String {
+        let mut s = Vec::new();
         // Shown all the time, the clock makes her nag people to go to bed.
-        let mut s = String::new();
         if self.clock_matters {
             let time = Local.timestamp_opt(now, 0).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
-            s.push_str(&format!("It's {time} on {}. ", date(now)));
+            s.push(format!("It's {time} on {}.", date(now)));
         }
-        s.push_str(&format!("You're talking to {who}.\nYour mood: {}.", mood.colour()));
+        if who != NOBODY {
+            s.push(format!("You're talking to {who}."));
+        }
+        if let Some(c) = mood.colour() {
+            s.push(format!("You're {c}."));
+        }
         let notes: Vec<_> =
-            memories.iter().filter(|m| m.relevance > 0.22 || m.id < 0).take(8).map(|m| format!("- {}", think::line(m, now))).collect();
-        if notes.is_empty() {
-            s.push_str("\nNothing you remember bears on this.");
-        } else {
-            s.push_str(&format!("\nWhat comes to mind, use only if it fits:\n{}", notes.join("\n")));
+            memories.iter().filter(|m| m.relevance > 0.3 || m.id < 0).take(5).map(|m| format!("- {}", think::line(m, now))).collect();
+        if !notes.is_empty() {
+            s.push(format!("You remember, and may use if it fits:\n{}", notes.join("\n")));
         }
-        s
+        s.join("\n")
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn stage_notes(
-        &self,
-        kind: Kind,
-        t: &Thought,
-        mood: &Mood,
-        memories: &[Remembered],
-        selves: &[(String, bool)],
-        sum: Option<&calc::Sum>,
-        who: &str,
-        now: i64,
-    ) -> String {
-        let direction = voice::moment(kind).0;
-        let examples = voice::examples(kind, now as usize / 7);
-        let mut s = vec![self.scene(who, mood, if t.knows == Some(false) { &[] } else { memories }, now)];
+    /// Everything she takes into the reply. Kept short on purpose: a page of directions
+    /// makes her sound like someone following directions.
+    fn stage_notes(&self, kind: Kind, t: &Thought, scene: String, selves: &[(String, bool)], sum: Option<&calc::Sum>) -> String {
+        let mut s = vec![scene];
         if !selves.is_empty() {
-            let l: Vec<_> =
-                selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private: hint at most, never state it)" } else { "" })).collect();
+            let l: Vec<_> = selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private, hint at most)" } else { "" })).collect();
             s.push(format!("About yourself:\n{}", l.join("\n")));
         }
-        s.push(format!("What it does to you: {}.", t.feeling.trim_end_matches('.')));
-        if voice::usable_thought(&t.thought) {
-            s.push(format!("What you think: {}", t.thought));
+        // An answer about facts doesn't need her feelings about it, and guesses would leak in.
+        if t.knows.is_none() && kind != Kind::Crisis {
+            if voice::usable_thought(&t.thought) {
+                s.push(format!("You're thinking: {}", t.thought));
+            }
+            if voice::usable_thought(&t.hold_back) {
+                s.push(format!("You won't admit: {}", t.hold_back));
+            }
         }
-        if !t.hold_back.is_empty() {
-            s.push(format!("What you keep to yourself: {}", t.hold_back));
-        }
-        if t.knows.is_none() && kind != Kind::Crisis && voice::usable_point(&t.point) {
-            s.push(format!("Your point: {}", t.point));
+        if let Some(d) = voice::direction(kind) {
+            s.push(d.to_string());
         }
         if let Some(x) = sum {
-            s.push(format!("Verified: {} = {}. State that number.", x.expr, x.answer()));
+            s.push(format!("Checked: {} = {}. Say that number.", x.expr, x.answer()));
         }
         match (&t.answer, t.knows) {
             (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
-            (_, Some(false)) => {
-                s.push("They have never told you this. Say so plainly. Don't guess and don't hint that you half know.".into())
-            }
+            (_, Some(false)) => s.push("They never told you this. Say so. Don't guess and don't hint that you half know.".into()),
             _ => {}
         }
-        if !examples.is_empty() {
-            let l: Vec<_> = examples.iter().map(|(q, a)| format!("them: {q}\nyou: {a}")).collect();
-            s.push(format!("Your voice in moments like this. Never reuse these lines:\n{}", l.join("\n")));
-        }
-        s.push(format!("This moment: {direction}"));
-        s.push("Now write only your reply, as a text message: one to three short sentences.".into());
-        s.join("\n\n")
+        s.retain(|x| !x.is_empty());
+        s.join("\n")
     }
 
     /// Draft, check, redraft. Sentences go out as soon as they pass, except where the whole
@@ -291,18 +298,23 @@ impl Mind {
         for attempt in 0..4 {
             let mut n = notes.to_string();
             if duty.nickname {
-                n.push_str("\n\nThey called you by a silly name. Object to it.");
+                n.push_str("\nThey called you by a silly name. Object to it.");
+            }
+            let used: Vec<String> = duty.said.iter().rev().take(5).map(|r| format!("\"{}\"", voice::opening(r))).collect();
+            if !used.is_empty() {
+                n.push_str(&format!("\nYour last replies opened with {}. Open differently.", used.join(", ")));
             }
             if !avoid.is_empty() {
-                n.push_str(&format!("\n\nYour last draft was wrong: {}. Write a different one.", avoid.join("; ")));
+                n.push_str(&format!("\nYour last draft was wrong: {}. Write a different one.", avoid.join("; ")));
             }
             let ask = Ask {
-                messages: think::with_notes(history, &n),
+                messages: think::with_notes(history, &n, "SPEAK"),
                 temperature: 0.85 + 0.05 * f64::from(attempt),
                 max_tokens: 160,
                 schema: None,
             };
             let (mut buf, mut kept, mut bad) = (String::new(), Vec::<String>::new(), Vec::<String>::new());
+            let mut rejected: Vec<String> = Vec::new();
             let careful = duty.careful();
             {
                 let mut take = |raw: &str, kept: &mut Vec<String>| -> bool {
@@ -322,6 +334,7 @@ impl Mind {
                         kept.push(s);
                         true
                     } else {
+                        rejected.push(s);
                         bad.extend(f);
                         // A bad first sentence spoils the draft. A later one is just left out.
                         !kept.is_empty()
@@ -329,6 +342,11 @@ impl Mind {
                 };
                 self.model.chat(&ask, &mut |piece| {
                     buf.push_str(piece);
+                    // Her private notes are starting to come out. Stop at the first character.
+                    if kept.is_empty() && buf.trim_start().starts_with(['[', '{']) || buf.trim_start().starts_with("kind:") {
+                        buf.clear();
+                        return false;
+                    }
                     while let Some(end) = voice::sentence_end(&buf) {
                         let s: String = buf.drain(..end).collect();
                         if !take(&s, &mut kept) {
@@ -353,7 +371,7 @@ impl Mind {
             }
             self.redrafts += 1;
             if std::env::var_os("AMADEUS_DEBUG").is_some() {
-                eprintln!("redraft {attempt}: {bad:?} {whole:?} | {reply} | {buf}");
+                eprintln!("redraft {attempt}: {bad:?} {whole:?} | kept: {reply} | rejected: {rejected:?}");
             }
             if !reply.is_empty() && best.as_ref().is_none_or(|b| whole.len() < b.0) {
                 best = Some((whole.len(), reply));
