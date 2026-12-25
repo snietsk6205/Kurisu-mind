@@ -72,8 +72,8 @@ impl Mind {
     }
 
     /// Everything remembered, nothing said yet.
-    fn history(&self, now: i64) -> Result<(Vec<Msg>, Vec<String>)> {
-        let mut h = vec![Msg::system(voice::WHO)];
+    fn history(&self) -> Result<(Vec<Msg>, Vec<String>)> {
+        let mut h = vec![Msg::system(format!("{}\n\n{}", voice::WHO, think::GUIDE))];
         let mut recent = self.store.recent(VERBATIM + 1)?;
         if let Some(cut) = (1..recent.len()).rev().find(|i| recent[*i].at - recent[*i - 1].at > CHAT_GAP) {
             recent.drain(..cut);
@@ -82,7 +82,6 @@ impl Mind {
         while recent.first().is_some_and(|m| m.hers) {
             recent.remove(0);
         }
-        let _ = now;
         for m in recent {
             let role = if m.hers { "assistant" } else { "user" };
             match h.last_mut() {
@@ -108,8 +107,8 @@ impl Mind {
         let vec = embed(text);
         let mut mood = self.mood()?;
         let mut memories = recall(&self.store, &Query { text, vec: &vec, mood: &mood, now }, FACTS, EPISODES)?;
-        self.keep_in_focus(&mut memories, now)?;
-        let (history, said) = self.history(now)?;
+        self.keep_in_focus(&mut memories)?;
+        let (history, said) = self.history()?;
         let who = self.who();
         let scene = self.scene(&who, &mood, &memories, now);
 
@@ -120,7 +119,12 @@ impl Mind {
 
         if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
             on(Event::Stage("checking what she really knows"));
-            let last = history.iter().rev().find(|m| m.role == "assistant").map(|m| format!("(You had just said: \"{}\")\n", m.text)).unwrap_or_default();
+            let last = history
+                .iter()
+                .rev()
+                .find(|m| m.role == "assistant")
+                .map(|m| format!("(You had just said: \"{}\")\n", m.text))
+                .unwrap_or_default();
             match think::check(&*self.model, text, &last, &memories, now)? {
                 Knowing::Yes(a) => {
                     kind = Kind::AskMemory;
@@ -156,7 +160,12 @@ impl Mind {
             sum: sum.as_ref().map(|s| s.value),
             unknown: t.knows == Some(false),
             answer: t.answer.clone(),
-            grounds: memories.iter().map(|m| think::line(m, now)).chain(history.iter().skip(1).map(|m| m.text.clone())).collect::<Vec<_>>().join(" "),
+            grounds: memories
+                .iter()
+                .map(|m| think::line(m, now))
+                .chain(history.iter().skip(1).map(|m| m.text.clone()))
+                .collect::<Vec<_>>()
+                .join(" "),
             said,
             heard: text.to_string(),
         };
@@ -171,14 +180,19 @@ impl Mind {
     }
 
     /// Working memory: the few things on her mind carry over to the next message.
-    fn keep_in_focus(&mut self, memories: &mut Vec<Remembered>, now: i64) -> Result<()> {
+    fn keep_in_focus(&mut self, memories: &mut Vec<Remembered>) -> Result<()> {
         let missing: Vec<_> = self.focus.iter().filter(|f| !memories.iter().any(|m| (m.kind, m.id) == **f)).copied().collect();
         let facts = self.store.facts()?;
         for (_, id) in missing.iter().filter(|m| m.0 == Mem::Fact).take(2) {
             if let Some(f) = facts.iter().find(|f| f.id == *id && f.superseded_by.is_none()) {
                 memories.push(Remembered {
-                    kind: Mem::Fact, id: *id, at: f.learned, text: f.text.clone(),
-                    before: crate::recall::history(&facts, *id), score: 0.0, relevance: 0.0,
+                    kind: Mem::Fact,
+                    id: *id,
+                    at: f.learned,
+                    text: f.text.clone(),
+                    before: crate::recall::history(&facts, *id),
+                    score: 0.0,
+                    relevance: 0.0,
                 });
             }
         }
@@ -186,10 +200,15 @@ impl Mind {
         let chat = self.store.recent(VERBATIM)?.first().map_or(i64::MAX, |m| m.id);
         for m in self.store.undigested()?.into_iter().filter(|m| m.id < chat && digest::worth_reading(m)) {
             memories.push(Remembered {
-                kind: Mem::Fact, id: -m.id, at: m.at, text: format!("They wrote: \"{}\"", m.text), before: vec![], score: 0.0, relevance: 0.0,
+                kind: Mem::Fact,
+                id: -m.id,
+                at: m.at,
+                text: format!("They wrote: \"{}\"", m.text),
+                before: vec![],
+                score: 0.0,
+                relevance: 0.0,
             });
         }
-        let _ = now;
         self.focus = memories.iter().filter(|m| m.relevance > 0.35 && m.id > 0).take(FOCUS).map(|m| (m.kind, m.id)).collect();
         Ok(())
     }
@@ -197,7 +216,8 @@ impl Mind {
     fn scene(&self, who: &str, mood: &Mood, memories: &[Remembered], now: i64) -> String {
         let time = Local.timestamp_opt(now, 0).single().map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
         let mut s = format!("It's {} on {}. You're talking to {who}.\nYour mood: {}.", time, date(now), mood.colour());
-        let notes: Vec<_> = memories.iter().filter(|m| m.relevance > 0.22 || m.id < 0).take(8).map(|m| format!("- {}", think::line(m, now))).collect();
+        let notes: Vec<_> =
+            memories.iter().filter(|m| m.relevance > 0.22 || m.id < 0).take(8).map(|m| format!("- {}", think::line(m, now))).collect();
         if notes.is_empty() {
             s.push_str("\nNothing you remember bears on this.");
         } else {
@@ -208,13 +228,21 @@ impl Mind {
 
     #[allow(clippy::too_many_arguments)]
     fn stage_notes(
-        &self, kind: Kind, t: &Thought, mood: &Mood, memories: &[Remembered], selves: &[(String, bool)],
-        sum: Option<&calc::Sum>, who: &str, now: i64,
+        &self,
+        kind: Kind,
+        t: &Thought,
+        mood: &Mood,
+        memories: &[Remembered],
+        selves: &[(String, bool)],
+        sum: Option<&calc::Sum>,
+        who: &str,
+        now: i64,
     ) -> String {
         let (direction, examples) = voice::moment(kind);
         let mut s = vec![self.scene(who, mood, if t.knows == Some(false) { &[] } else { memories }, now)];
         if !selves.is_empty() {
-            let l: Vec<_> = selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private: hint at most, never state it)" } else { "" })).collect();
+            let l: Vec<_> =
+                selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private: hint at most, never state it)" } else { "" })).collect();
             s.push(format!("About yourself:\n{}", l.join("\n")));
         }
         s.push(format!("What it does to you: {}.\nWhat you think: {}", t.feeling.trim_end_matches('.'), t.thought));
@@ -229,7 +257,9 @@ impl Mind {
         }
         match (&t.answer, t.knows) {
             (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
-            (_, Some(false)) => s.push("They have never told you this. Say so plainly. Don't guess and don't hint that you half know.".into()),
+            (_, Some(false)) => {
+                s.push("They have never told you this. Say so plainly. Don't guess and don't hint that you half know.".into())
+            }
             _ => {}
         }
         if !examples.is_empty() {
@@ -237,9 +267,6 @@ impl Mind {
             s.push(format!("Your voice in moments like this. Never reuse these lines:\n{}", l.join("\n")));
         }
         s.push(format!("This moment: {direction}"));
-        if appraise::has_nickname(&t.kind) || kind == Kind::Nickname {
-            s.push("They got your name wrong on purpose. Say so.".into());
-        }
         s.push("Now write only your reply, as a text message: one to three short sentences.".into());
         s.join("\n\n")
     }
@@ -257,7 +284,12 @@ impl Mind {
             if !avoid.is_empty() {
                 n.push_str(&format!("\n\nYour last draft was wrong: {}. Write a different one.", avoid.join("; ")));
             }
-            let ask = Ask { messages: think::with_notes(history, &n), temperature: 0.85 + 0.05 * f64::from(attempt), max_tokens: 160, schema: None };
+            let ask = Ask {
+                messages: think::with_notes(history, &n),
+                temperature: 0.85 + 0.05 * f64::from(attempt),
+                max_tokens: 160,
+                schema: None,
+            };
             let (mut buf, mut kept, mut bad) = (String::new(), Vec::<String>::new(), Vec::<String>::new());
             let careful = duty.careful();
             {
@@ -267,8 +299,9 @@ impl Mind {
                         return s.is_empty();
                     }
                     let mut f = voice::faults(&s, duty);
-                    if kept.is_empty() && voice::stale_opening(&s, duty) {
-                        f.push(format!("don't open with \"{}\" again", s.split_whitespace().take(2).collect::<Vec<_>>().join(" ")));
+                    // Style is worth two redrafts, not silence.
+                    if attempt < 2 {
+                        f.extend(voice::blemishes(&s, kept.is_empty(), duty));
                     }
                     if f.is_empty() {
                         if !careful {
@@ -307,6 +340,9 @@ impl Mind {
                 return Ok(reply);
             }
             self.redrafts += 1;
+            if std::env::var_os("AMADEUS_DEBUG").is_some() {
+                eprintln!("redraft {attempt}: {bad:?} {whole:?} | {reply} | {buf}");
+            }
             if !reply.is_empty() && best.as_ref().is_none_or(|b| whole.len() < b.0) {
                 best = Some((whole.len(), reply));
             }

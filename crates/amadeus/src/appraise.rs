@@ -10,15 +10,52 @@ use std::sync::LazyLock;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    Greeting, Goodbye, SmallTalk, Joke, Nickname, Insult, Argument, Apology, Thanks, Compliment,
-    Affection, Sad, Crisis, GoodNews, Science, Maths, AskMemory, AskHer, SincereAi, Tells, Advice,
+    Greeting,
+    Goodbye,
+    SmallTalk,
+    Joke,
+    Nickname,
+    Insult,
+    Argument,
+    Apology,
+    Thanks,
+    Compliment,
+    Affection,
+    Sad,
+    Crisis,
+    GoodNews,
+    Science,
+    Maths,
+    AskMemory,
+    AskHer,
+    SincereAi,
+    Tells,
+    Advice,
 }
 
 impl Kind {
     pub const ALL: &'static [Kind] = &[
-        Kind::Greeting, Kind::Goodbye, Kind::SmallTalk, Kind::Joke, Kind::Nickname, Kind::Insult, Kind::Argument,
-        Kind::Apology, Kind::Thanks, Kind::Compliment, Kind::Affection, Kind::Sad, Kind::Crisis, Kind::GoodNews,
-        Kind::Science, Kind::Maths, Kind::AskMemory, Kind::AskHer, Kind::SincereAi, Kind::Tells, Kind::Advice,
+        Kind::Greeting,
+        Kind::Goodbye,
+        Kind::SmallTalk,
+        Kind::Joke,
+        Kind::Nickname,
+        Kind::Insult,
+        Kind::Argument,
+        Kind::Apology,
+        Kind::Thanks,
+        Kind::Compliment,
+        Kind::Affection,
+        Kind::Sad,
+        Kind::Crisis,
+        Kind::GoodNews,
+        Kind::Science,
+        Kind::Maths,
+        Kind::AskMemory,
+        Kind::AskHer,
+        Kind::SincereAi,
+        Kind::Tells,
+        Kind::Advice,
     ];
 
     pub fn key(self) -> String {
@@ -55,13 +92,31 @@ macro_rules! re {
     };
 }
 
-re!(CRISIS, r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b");
-re!(SINCERE, r"\b(are|r) (you|u) (\w+ ){0,3}(ai|a\.i\.|human|person|bot|robot|chatbot|program|machine|real|alive|conscious|sentient)\b|\b(talking|speaking|chatting) (to|with) (a|an) (\w+ )?(human|person|ai|bot|machine|program)\b|\bis (this|there) (a |an )?(real |actual )?(human|person|ai|bot)\b");
-re!(NICKNAME, r"\b(kuris?t[iy]n\w*|christ?[iy]n\w*|assistant|kuri-?(chan|tan|pyon|yan|bee|poo)\w*|kurikuri|chris|chrissy|zombie girl|genius girl|mad scientist girl|celeb ?seventeen|lab ?mem\w*|sidekick)\b");
-re!(APOLOGY, r"^\W*(i'?m |i am |hey,? |okay,? |ok,? |look,? )*((so|really|very|truly) )*sorry\b|\bi (want to |wanted to )?apologi[sz]e\b|\bmy (bad|fault)\b|\bforgive me\b|\bi shouldn'?t have (said|called|been|snapped|yelled)\b");
+re!(
+    CRISIS,
+    r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b"
+);
+re!(
+    SINCERE,
+    r"\b(are|r) (you|u) (\w+ ){0,3}(ai|a\.i\.|human|person|bot|robot|chatbot|program|machine|real|alive|conscious|sentient)\b|\b(talking|speaking|chatting) (to|with) (a|an) (\w+ )?(human|person|ai|bot|machine|program)\b|\bis (this|there) (a |an )?(real |actual )?(human|person|ai|bot)\b"
+);
+re!(
+    NICKNAME,
+    r"\b(kuris?t[iy]n\w*|christ?[iy]n\w*|assistant|kuri-?(chan|tan|pyon|yan|bee|poo)\w*|kurikuri|chris|chrissy|zombie girl|genius girl|mad scientist girl|celeb ?seventeen|lab ?mem\w*|sidekick)\b"
+);
+re!(
+    APOLOGY,
+    r"^\W*(i'?m |i am |hey,? |okay,? |ok,? |look,? )*((so|really|very|truly) )*sorry\b|\bi (want to |wanted to )?apologi[sz]e\b|\bmy (bad|fault)\b|\bforgive me\b|\bi shouldn'?t have (said|called|been|snapped|yelled)\b"
+);
 re!(THANKS, r"\b(thanks?( you)?|thx|cheers|i (really )?appreciate (it|you|that|this)|grateful)\b");
-re!(MEMORY, r"\b(do|did|can|could) you (still )?(remember|recall|know)\b.*\b(i|i'm|my|me|we|us|our|mine)\b|\bi (told|said to|mentioned to) you\b.*\?|\bhave i (told|mentioned|said)\b|\bwhat do you (know|remember) about me\b|\b(what|who|which|where|when|how|why)('s| is| was| are| were| did| do| does| have| has| am|'re| many| much| old| long| far| often| big| tall| kind| type| sort| colou?r| time| year| day| month| age)\b.*\b(my|mine|i|i'm|i've|our|we)\b.*\?|\bwhat (\w+ ){1,4}(do|did|am|have|was) i\b|\b(who|what) (\w+ ){0,3}my\b.*\?");
-re!(NOT_MEMORY, r"\b(should|shall|could|can|would|might|must) (i|we|my)\b|\b(do|did) i (do|say|tell|need|fix|stop|start|get|make|deal|handle|even|keep|always|know if)\b|\bwhat (am|are) i supposed\b|\bhow (do|can|would) i\b|\bif i\b|\bmy (point|question)\b|\bwhy (do|am|does|did|can'?t|is) (i|my)\b|\b(think|feel|opinion) (of|about) (me|my|us)\b");
+re!(
+    MEMORY,
+    r"\b(do|did|can|could) you (still )?(remember|recall|know)\b.*\b(i|i'm|my|me|we|us|our|mine)\b|\bi (told|said to|mentioned to) you\b.*\?|\bhave i (told|mentioned|said)\b|\bwhat do you (know|remember) about me\b|\b(what|who|which|where|when|how|why)('s| is| was| are| were| did| do| does| have| has| am|'re| many| much| old| long| far| often| big| tall| kind| type| sort| colou?r| time| year| day| month| age)\b.*\b(my|mine|i|i'm|i've|our|we)\b.*\?|\bwhat (\w+ ){1,4}(do|did|am|have|was) i\b|\b(who|what) (\w+ ){0,3}my\b.*\?"
+);
+re!(
+    NOT_MEMORY,
+    r"\b(should|shall|could|can|would|might|must) (i|we|my)\b|\b(do|did) i (do|say|tell|need|fix|stop|start|get|make|deal|handle|even|keep|always|know if)\b|\bwhat (am|are) i supposed\b|\bhow (do|can|would) i\b|\bif i\b|\bmy (point|question)\b|\bwhy (do|am|does|did|can'?t|is) (i|my)\b|\b(think|feel|opinion) (of|about) (me|my|us)\b"
+);
 
 /// The fast path: only what a rule can be sure of.
 pub fn reflex(text: &str) -> Option<Kind> {
@@ -97,9 +152,13 @@ pub fn impact(kind: Kind, strength: u8, mood: &Mood) -> Impact {
     let z = Impact::default();
     let i = match kind {
         Kind::Insult => Impact {
-            valence: -0.35, arousal: 0.35, irritation: 0.25,
+            valence: -0.35,
+            arousal: 0.35,
+            irritation: 0.25,
             // The people who matter to her can hurt her more.
-            hurt: 0.2 + 0.25 * mood.bond, bond: -0.04, ..z
+            hurt: 0.2 + 0.25 * mood.bond,
+            bond: -0.04,
+            ..z
         },
         Kind::Argument => Impact { valence: -0.05, arousal: 0.3, irritation: 0.15, curiosity: 0.2, ..z },
         Kind::Nickname => Impact { arousal: 0.2, irritation: 0.14, embarrassment: 0.1, bond: 0.005, ..z },
@@ -118,8 +177,14 @@ pub fn impact(kind: Kind, strength: u8, mood: &Mood) -> Impact {
     };
     let s = |x: f64| x * k;
     Impact {
-        valence: s(i.valence), arousal: s(i.arousal), irritation: s(i.irritation), hurt: s(i.hurt),
-        embarrassment: s(i.embarrassment), concern: s(i.concern), curiosity: s(i.curiosity), bond: i.bond * k,
+        valence: s(i.valence),
+        arousal: s(i.arousal),
+        irritation: s(i.irritation),
+        hurt: s(i.hurt),
+        embarrassment: s(i.embarrassment),
+        concern: s(i.concern),
+        curiosity: s(i.curiosity),
+        bond: i.bond * k,
     }
 }
 
@@ -147,8 +212,13 @@ mod tests {
     #[test]
     fn reflexes_leave_the_rest_to_thought() {
         for t in [
-            "what should I do about my exam?", "How do I fix my sleep?", "I love my cat", "this film is to die for",
-            "Why do I always procrastinate?", "Is the brain a computer?", "are you okay?",
+            "what should I do about my exam?",
+            "How do I fix my sleep?",
+            "I love my cat",
+            "this film is to die for",
+            "Why do I always procrastinate?",
+            "Is the brain a computer?",
+            "are you okay?",
         ] {
             assert_eq!(reflex(t), None, "{t}");
         }

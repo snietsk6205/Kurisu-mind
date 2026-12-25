@@ -51,9 +51,7 @@ fn lex(src: &str) -> Option<Vec<Tok>> {
         } else if c.is_ascii_digit() || (c == '.' && cs.get(i + 1).is_some_and(|d| d.is_ascii_digit())) {
             let mut s = String::new();
             while i < cs.len() {
-                let group = cs[i] == ','
-                    && cs[i + 1..].iter().take_while(|d| d.is_ascii_digit()).count() == 3
-                    && !s.contains('.');
+                let group = cs[i] == ',' && cs[i + 1..].iter().take_while(|d| d.is_ascii_digit()).count() == 3 && !s.contains('.');
                 if cs[i].is_ascii_digit() || (cs[i] == '.' && !s.contains('.')) {
                     s.push(cs[i]);
                 } else if !group {
@@ -200,22 +198,58 @@ impl Parser<'_> {
 }
 
 const UNITS: &[(&str, u32)] = &[
-    ("zero", 0), ("one", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5), ("six", 6),
-    ("seven", 7), ("eight", 8), ("nine", 9), ("ten", 10), ("eleven", 11), ("twelve", 12),
-    ("thirteen", 13), ("fourteen", 14), ("fifteen", 15), ("sixteen", 16), ("seventeen", 17),
-    ("eighteen", 18), ("nineteen", 19), ("twenty", 20), ("thirty", 30), ("forty", 40),
-    ("fifty", 50), ("sixty", 60), ("seventy", 70), ("eighty", 80), ("ninety", 90),
+    ("zero", 0),
+    ("one", 1),
+    ("two", 2),
+    ("three", 3),
+    ("four", 4),
+    ("five", 5),
+    ("six", 6),
+    ("seven", 7),
+    ("eight", 8),
+    ("nine", 9),
+    ("ten", 10),
+    ("eleven", 11),
+    ("twelve", 12),
+    ("thirteen", 13),
+    ("fourteen", 14),
+    ("fifteen", 15),
+    ("sixteen", 16),
+    ("seventeen", 17),
+    ("eighteen", 18),
+    ("nineteen", 19),
+    ("twenty", 20),
+    ("thirty", 30),
+    ("forty", 40),
+    ("fifty", 50),
+    ("sixty", 60),
+    ("seventy", 70),
+    ("eighty", 80),
+    ("ninety", 90),
 ];
 
 /// Find a sum written in ordinary words: "what's 15% of 240", "seven times eight".
 pub fn find(text: &str) -> Option<Sum> {
     let mut t = format!(" {} ", text.to_lowercase());
     for (from, to) in [
-        ("to the power of", " ^ "), ("multiplied by", " * "), ("divided by", " / "),
-        ("square root of", " sqrt "), ("cube root of", " cbrt "), ("percent of", " % * "),
-        ("per cent of", " % * "), ("% of", " % * "), (" percent", " % "), (" half of ", " 0.5 * "),
-        (" times ", " * "), (" plus ", " + "), (" minus ", " - "), (" over ", " / "),
-        (" squared", " ^ 2 "), (" cubed", " ^ 3 "), (" factorial", " ! "), (" modulo ", " mod "),
+        ("to the power of", " ^ "),
+        ("multiplied by", " * "),
+        ("divided by", " / "),
+        ("square root of", " sqrt "),
+        ("cube root of", " cbrt "),
+        ("percent of", " % * "),
+        ("per cent of", " % * "),
+        ("% of", " % * "),
+        (" percent", " % "),
+        (" half of ", " 0.5 * "),
+        (" times ", " * "),
+        (" plus ", " + "),
+        (" minus ", " - "),
+        (" over ", " / "),
+        (" squared", " ^ 2 "),
+        (" cubed", " ^ 3 "),
+        (" factorial", " ! "),
+        (" modulo ", " mod "),
     ] {
         t = t.replace(from, to);
     }
@@ -225,8 +259,7 @@ pub fn find(text: &str) -> Option<Sum> {
     let mut words: Vec<String> = Vec::new();
     for w in t.split_whitespace() {
         let parts: Vec<&str> = w.trim_matches([',', '?', '.', ':', ';']).split('-').collect();
-        let nums: Option<Vec<u32>> =
-            parts.iter().map(|p| UNITS.iter().find(|(n, _)| n == p).map(|(_, v)| *v)).collect();
+        let nums: Option<Vec<u32>> = parts.iter().map(|p| UNITS.iter().find(|(n, _)| n == p).map(|(_, v)| *v)).collect();
         match nums {
             Some(n) => words.push(n.iter().sum::<u32>().to_string()),
             None => words.push(w.trim_end_matches(['?', '.', ',', '=', ';', ':', '"', '\'']).to_string()),
@@ -288,8 +321,16 @@ mod tests {
     #[test]
     fn evaluates() {
         for (s, v) in [
-            ("17*23", 391.0), ("2+3*4", 14.0), ("(2+3)*4", 20.0), ("2^3^2", 512.0), ("-2^2", -4.0),
-            ("5!", 120.0), ("sqrt(144)", 12.0), ("1,234 + 1", 1235.0), ("10 mod 3", 1.0), ("15 % * 240", 36.0),
+            ("17*23", 391.0),
+            ("2+3*4", 14.0),
+            ("(2+3)*4", 20.0),
+            ("2^3^2", 512.0),
+            ("-2^2", -4.0),
+            ("5!", 120.0),
+            ("sqrt(144)", 12.0),
+            ("1,234 + 1", 1235.0),
+            ("10 mod 3", 1.0),
+            ("15 % * 240", 36.0),
         ] {
             assert_eq!(eval(s), Some(v), "{s}");
         }
@@ -300,9 +341,15 @@ mod tests {
     #[test]
     fn finds_sums_in_speech() {
         for (s, v) in [
-            ("what's 17 times 23?", 391.0), ("Quick, 15% of 240", 36.0), ("seven times eight", 56.0),
-            ("what is the square root of 169", 13.0), ("is 0.1 + 0.2 weird?", 0.3), ("12x12?", 144.0),
-            ("what is twenty-five squared", 625.0), ("144 / 12 = ?", 12.0), ("6! please", 720.0),
+            ("what's 17 times 23?", 391.0),
+            ("Quick, 15% of 240", 36.0),
+            ("seven times eight", 56.0),
+            ("what is the square root of 169", 13.0),
+            ("is 0.1 + 0.2 weird?", 0.3),
+            ("12x12?", 144.0),
+            ("what is twenty-five squared", 625.0),
+            ("144 / 12 = ?", 12.0),
+            ("6! please", 720.0),
         ] {
             let got = find(s).map(|x| x.value);
             if s.starts_with("6!") {

@@ -14,10 +14,19 @@ pub fn worth_reading(m: &Message) -> bool {
     let t = m.text.trim();
     let lower = format!(" {} ", t.to_lowercase().replace(|c: char| !c.is_alphanumeric() && c != '\'', " "));
     let about_them = [" i ", " i'm ", " im ", " i've ", " i'd ", " my ", " mine ", " me ", " we ", " our ", " we're ", " us "]
-        .iter().any(|w| lower.contains(w));
+        .iter()
+        .any(|w| lower.contains(w));
     let only_asks = t.ends_with('?') && !t[..t.len() - 1].contains(['.', '!', '?', ',', ';', ':']);
     about_them && !only_asks && t.split_whitespace().count() >= 3 && !matches!(m.kind.as_str(), "ask_memory" | "maths")
 }
+
+const NOTES: &str = "\
+You keep exact notes about a person from what they write. You only write down what they state. You never guess or add. List each fact they state about their own life: people, pets, places, work, study, health, plans, tastes, history. Not questions, jokes, greetings, insults, thanks or remarks to you. Often the list is empty.
+topic: two or three words, like \"cat's name\".
+fact: one full sentence about the person that makes sense alone, using their name, with every name, number and detail. Replace words like \"tomorrow\" with the date.
+importance: 1 for trivia that won't matter next week, 5 for ordinary facts about someone's life, 8 or more for family, health, losses and big goals.
+relation: changes_old_note if this makes an old note untrue now, same_as_old_note if an old note already says it, otherwise new.
+old_note: that note's number, or 0.";
 
 pub struct Learned {
     pub text: String,
@@ -53,19 +62,11 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         "required": ["facts"],
         "additionalProperties": false
     });
-    let context = before.map(|b| format!("They were answering: \"{b}\"\n")).unwrap_or_default();
+    let context = before.map(|b| format!("(Just before, their friend Kurisu wrote: \"{b}\")\n")).unwrap_or_default();
     let date = crate::mind::date(m.at);
     let messages = vec![
-        Msg::system("You keep exact notes about a person from what they write. You only write down what they state. You never guess or add."),
-        Msg::user(format!(
-            "The person is {who}. Notes you already have:\n{list}\n\n{context}On {date}, {who} wrote: \"{}\"\n\n\
-             List each fact {who} states about their own life: people, pets, places, work, study, health, plans, tastes, history. Not questions, jokes, greetings, insults, thanks or remarks to you. Often the list is empty.\n\
-             topic: two or three words, like \"cat's name\".\n\
-             fact: one full sentence about {who} that makes sense alone, with every name, number and detail. Replace words like \"tomorrow\" with the date.\n\
-             importance: 1 for trivia that won't matter next week, 5 for ordinary facts about someone's life, 8 or more for family, health, losses and big goals.\n\
-             relation: changes_old_note if this makes an old note untrue now, same_as_old_note if an old note already says it, otherwise new. old_note: that note's number, or 0.",
-            m.text
-        )),
+        Msg::system(NOTES),
+        Msg::user(format!("The person is {who}. Notes you already have:\n{list}\n\n{context}On {date}, {who} wrote: \"{}\"", m.text)),
     ];
     let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 500, schema: Some(schema) })?;
 
@@ -97,8 +98,14 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
             instead_of: replaces.and_then(|id| known.iter().find(|k| k.id == id)).map(|k| k.text.clone()),
         });
         let fact = Fact {
-            topic: topic(f), text, quote: m.text.clone(), learned: m.at,
-            importance: f["importance"].as_f64().unwrap_or(5.0) / 10.0, emotion: m.impact.strength(), vec, ..Fact::default()
+            topic: topic(f),
+            text,
+            quote: m.text.clone(),
+            learned: m.at,
+            importance: f["importance"].as_f64().unwrap_or(5.0) / 10.0,
+            emotion: m.impact.strength(),
+            vec,
+            ..Fact::default()
         };
         add.push((fact, replaces));
     }
@@ -114,8 +121,17 @@ fn topic(f: &Value) -> String {
 fn grounded(fact: &str, message: &str, before: &str, who: &str, date: &str) -> bool {
     let have = stems(&format!("{message} {before} {who} {date}"));
     let want = stems(fact);
-    !want.is_empty() && {
-        let hit = want.iter().filter(|w| have.contains(*w) || have.iter().any(|h| h.len() > 3 && w.len() > 3 && (h.starts_with(w.as_str()) || w.starts_with(h.as_str())))).count();
+    // What she said gives context, but a fact has to come from them.
+    let own = stems(message);
+    let new = want.iter().any(|w| own.contains(w) && !stems(who).contains(w));
+    !want.is_empty() && new && !fact.contains("Kurisu") && {
+        let hit = want
+            .iter()
+            .filter(|w| {
+                have.contains(*w)
+                    || have.iter().any(|h| h.len() > 3 && w.len() > 3 && (h.starts_with(w.as_str()) || w.starts_with(h.as_str())))
+            })
+            .count();
         hit * 2 >= want.len()
     }
 }
@@ -160,6 +176,7 @@ mod tests {
     #[test]
     fn invented_facts_are_rejected() {
         assert!(grounded("Sam's cat is called Miso.", "my cat is called miso", "", "Sam", ""));
+        assert!(!grounded("The user's name is Kurisu.", "I'm Sam", "It's Kurisu.", "the user", ""));
         assert!(!grounded("Sam works as a pilot in Norway.", "my cat is called miso", "", "Sam", ""));
     }
 }

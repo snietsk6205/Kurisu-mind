@@ -34,10 +34,10 @@ pub struct Remembered {
 }
 
 const STOP: &[&str] = &[
-    "the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "i", "my", "me", "you", "your", "to", "of", "in", "on",
-    "at", "and", "or", "it", "its", "s", "m", "what", "which", "who", "where", "when", "how", "why", "that", "this", "for",
-    "with", "have", "has", "had", "be", "been", "user", "they", "their", "them", "about", "t", "d", "ve", "re", "ll", "not",
-    "again", "still", "remember", "know", "tell", "told", "said", "called", "name", "really", "just", "so", "if", "as", "from",
+    "the", "a", "an", "is", "are", "was", "were", "do", "does", "did", "i", "my", "me", "you", "your", "to", "of", "in", "on", "at", "and",
+    "or", "it", "its", "s", "m", "what", "which", "who", "where", "when", "how", "why", "that", "this", "for", "with", "have", "has",
+    "had", "be", "been", "user", "they", "their", "them", "about", "t", "d", "ve", "re", "ll", "not", "again", "still", "remember", "know",
+    "tell", "told", "said", "called", "name", "really", "just", "so", "if", "as", "from",
 ];
 
 /// Content words, crudely stemmed, for exact matches that embeddings blur (names, dates).
@@ -190,12 +190,22 @@ mod tests {
     #[test]
     fn different_words_still_find_the_fact() {
         let mut s = Store::in_memory();
-        for t in ["Sam's sister Lina is a nurse", "Sam plays the oud", "Sam hates coriander", "Sam drives an old green Fiat",
-                  "Sam is training for a half marathon", "Sam lives on the fourth floor without a lift"] {
+        for t in [
+            "Sam's sister Lina is a nurse",
+            "Sam plays the oud",
+            "Sam hates coriander",
+            "Sam drives an old green Fiat",
+            "Sam is training for a half marathon",
+            "Sam lives on the fourth floor without a lift",
+        ] {
             learn(&mut s, t, 0.5, 0, None);
         }
-        for (q, want) in [("What does my sibling do for a living?", "nurse"), ("Which herb can't I stand?", "coriander"),
-                          ("What race am I preparing for?", "marathon"), ("What car have I got?", "Fiat")] {
+        for (q, want) in [
+            ("What does my sibling do for a living?", "nurse"),
+            ("Which herb can't I stand?", "coriander"),
+            ("What race am I preparing for?", "marathon"),
+            ("What car have I got?", "Fiat"),
+        ] {
             assert!(ask(&s, q, 60, 3).iter().any(|r| r.text.contains(want)), "{q}");
         }
     }

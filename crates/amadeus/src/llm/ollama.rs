@@ -25,8 +25,7 @@ impl Model for Ollama {
         if up.is_err() {
             bail!("Ollama isn't running at {}. Start it with: sudo systemctl enable --now ollama", self.url);
         }
-        let r = agent(Duration::from_secs(10))
-            .post(format!("{}/api/show", self.url)).send_json(json!({"model": self.model}))?;
+        let r = agent(Duration::from_secs(10)).post(format!("{}/api/show", self.url)).send_json(json!({"model": self.model}))?;
         if !r.status().is_success() {
             bail!("Ollama doesn't have {} yet. Fetch it with: amadeus setup", self.model);
         }

@@ -16,8 +16,7 @@ impl LlamaCpp {
 impl Model for LlamaCpp {
     fn name(&self) -> String {
         let get = || -> Option<String> {
-            let v: Value = agent(Duration::from_secs(2))
-                .get(format!("{}/v1/models", self.url)).call().ok()?.body_mut().read_json().ok()?;
+            let v: Value = agent(Duration::from_secs(2)).get(format!("{}/v1/models", self.url)).call().ok()?.body_mut().read_json().ok()?;
             Some(v["data"][0]["id"].as_str()?.rsplit('/').next()?.trim_end_matches(".gguf").to_string())
         };
         get().unwrap_or_else(|| "llama.cpp".into())

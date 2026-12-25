@@ -80,7 +80,8 @@ pub fn sleep(model: &dyn Model, store: &mut Store, who: &str, now: i64, tell: &m
     mood.settle(now);
     mood.sleep();
     store.save_mood(&mood)?;
-    let report = format!("{made} episodes stored, {kept} important facts strengthened, {merged} duplicates merged, {faded} old trivia faded");
+    let report =
+        format!("{made} episodes stored, {kept} important facts strengthened, {merged} duplicates merged, {faded} old trivia faded");
     store.log_sleep(now, &report)?;
     Ok(report)
 }
@@ -97,7 +98,9 @@ fn gist(model: &dyn Model, ms: &[Message], who: &str) -> Result<Episode> {
         "required": ["gist", "feeling", "importance"], "additionalProperties": false
     });
     let messages = vec![
-        Msg::system("You are Kurisu, writing one line of a private diary about a chat you just had. First person, honest, exact. Only what happened."),
+        Msg::system(
+            "You are Kurisu, writing one line of a private diary about a chat you just had. First person, honest, exact. Only what happened.",
+        ),
         Msg::user(format!(
             "{chat}\n\ngist: what happened between you and {who}, in one or two sentences, with the specific subjects and names.\n\
              feeling: how it left you, a few words.\nimportance: 1 for small talk, 5 for a real conversation, 9 for something neither of you will forget."
@@ -107,8 +110,14 @@ fn gist(model: &dyn Model, ms: &[Message], who: &str) -> Result<Episode> {
     let gist = v["gist"].as_str().unwrap_or("").trim().to_string();
     let (valence, arousal) = felt(ms);
     Ok(Episode {
-        at: ms[ms.len() - 1].at, feeling: v["feeling"].as_str().unwrap_or("").trim().trim_end_matches('.').to_lowercase(),
-        valence, arousal, importance: v["importance"].as_f64().unwrap_or(3.0) / 10.0, vec: embed(&gist), gist, ..Episode::default()
+        at: ms[ms.len() - 1].at,
+        feeling: v["feeling"].as_str().unwrap_or("").trim().trim_end_matches('.').to_lowercase(),
+        valence,
+        arousal,
+        importance: v["importance"].as_f64().unwrap_or(3.0) / 10.0,
+        vec: embed(&gist),
+        gist,
+        ..Episode::default()
     })
 }
 
@@ -126,7 +135,9 @@ fn realise(model: &dyn Model, store: &Store, who: &str) -> Result<Option<String>
     });
     let messages = vec![
         Msg::system("You are Kurisu, thinking privately at the end of the day. You only conclude what the entries support."),
-        Msg::user(format!("Diary entries:\n{list}\n\nrealisation: one sentence, starting with \"I\", on what you now understand about {who} or about how the two of you get on.")),
+        Msg::user(format!(
+            "Diary entries:\n{list}\n\nrealisation: one sentence, starting with \"I\", on what you now understand about {who} or about how the two of you get on."
+        )),
     ];
     let v = ask_json(model, &Ask { messages, temperature: 0.4, max_tokens: 140, schema: Some(schema) })?;
     Ok(v["realisation"].as_str().map(|s| s.trim().to_string()).filter(|s| s.len() > 10))

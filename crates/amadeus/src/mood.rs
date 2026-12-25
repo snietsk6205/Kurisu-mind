@@ -27,8 +27,16 @@ pub struct Mood {
 impl Default for Mood {
     fn default() -> Self {
         Self {
-            valence: 0.1, arousal: 0.25, irritation: 0.05, hurt: 0.0, embarrassment: 0.0,
-            concern: 0.0, curiosity: 0.4, bond: 0.3, at: 0, cause: String::new(),
+            valence: 0.1,
+            arousal: 0.25,
+            irritation: 0.05,
+            hurt: 0.0,
+            embarrassment: 0.0,
+            concern: 0.0,
+            curiosity: 0.4,
+            bond: 0.3,
+            at: 0,
+            cause: String::new(),
         }
     }
 }
@@ -77,9 +85,7 @@ impl Mood {
     pub fn feel(&mut self, i: &Impact, cause: &str, now: i64) {
         self.settle(now);
         // Feelings saturate: the tenth insult adds less than the first.
-        let add = |x: &mut f64, d: f64, lo: f64| {
-            *x = if d >= 0.0 { *x + d * (1.0 - *x) } else { *x + d * (*x - lo) }.clamp(lo, 1.0)
-        };
+        let add = |x: &mut f64, d: f64, lo: f64| *x = if d >= 0.0 { *x + d * (1.0 - *x) } else { *x + d * (*x - lo) }.clamp(lo, 1.0);
         add(&mut self.valence, i.valence, -1.0);
         add(&mut self.arousal, i.arousal, 0.0);
         add(&mut self.irritation, i.irritation, 0.0);
@@ -105,15 +111,11 @@ impl Mood {
 
     /// The feeling on top, for display and for tests.
     pub fn name(&self) -> &'static str {
-        let top = [
-            (self.hurt * 1.15, "hurt"),
-            (self.irritation, "irritated"),
-            (self.embarrassment, "flustered"),
-            (self.concern, "worried"),
-        ]
-        .into_iter()
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .unwrap();
+        let top =
+            [(self.hurt * 1.15, "hurt"), (self.irritation, "irritated"), (self.embarrassment, "flustered"), (self.concern, "worried")]
+                .into_iter()
+                .max_by(|a, b| a.0.total_cmp(&b.0))
+                .unwrap();
         match top {
             (s, n) if s >= 0.25 => n,
             _ if self.valence > 0.45 => "quietly happy",
@@ -128,7 +130,9 @@ impl Mood {
         let mut s: Vec<String> = Vec::new();
         let why = if self.cause.is_empty() { String::new() } else { format!(" ({})", self.cause) };
         match (self.hurt, self.irritation) {
-            (h, _) if h >= 0.45 => s.push(format!("still properly hurt{why}. Guarded and brief. Won't pretend it's fine, won't grovel, won't attack")),
+            (h, _) if h >= 0.45 => {
+                s.push(format!("still properly hurt{why}. Guarded and brief. Won't pretend it's fine, won't grovel, won't attack"))
+            }
             (h, _) if h >= 0.2 => s.push(format!("still a little hurt{why}. Cooler than usual, and it slips out once")),
             (_, i) if i >= 0.45 => s.push(format!("irritated{why}. Clipped and sharp")),
             (_, i) if i >= 0.22 => s.push(format!("mildly irritated{why}. Shorter fuse than usual")),
@@ -141,7 +145,10 @@ impl Mood {
             s.push("worried about them, so gentler and more direct".into());
         }
         if s.is_empty() {
-            s.push(match self.name() { "composed" => "composed, dry".into(), n => n.to_string() });
+            s.push(match self.name() {
+                "composed" => "composed, dry".into(),
+                n => n.to_string(),
+            });
         }
         s.push(match self.bond {
             b if b > 0.7 => "trusts them: teases freely, says the kind thing sooner".into(),
@@ -157,9 +164,8 @@ impl Mood {
 mod tests {
     use super::*;
 
-    const INSULT: Impact = Impact {
-        valence: -0.4, arousal: 0.4, irritation: 0.35, hurt: 0.4, embarrassment: 0.0, concern: 0.0, curiosity: 0.0, bond: -0.05,
-    };
+    const INSULT: Impact =
+        Impact { valence: -0.4, arousal: 0.4, irritation: 0.35, hurt: 0.4, embarrassment: 0.0, concern: 0.0, curiosity: 0.0, bond: -0.05 };
 
     #[test]
     fn an_argument_outlasts_the_night_and_then_fades() {

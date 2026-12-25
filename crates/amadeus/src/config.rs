@@ -33,12 +33,7 @@ impl Default for Config {
 
 impl Default for ModelConfig {
     fn default() -> Self {
-        Self {
-            backend: "ollama".into(),
-            name: "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf".into(),
-            url: String::new(),
-            context: 8192,
-        }
+        Self { backend: "ollama".into(), name: "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf".into(), url: String::new(), context: 8192 }
     }
 }
 
@@ -54,9 +49,9 @@ fn home(var: &str, fallback: &str) -> PathBuf {
     if let Some(h) = std::env::var_os("AMADEUS_HOME") {
         return h.into();
     }
-    let base = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback)
-    });
+    let base = std::env::var_os(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(fallback));
     base.join("amadeus")
 }
 

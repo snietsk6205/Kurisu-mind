@@ -110,7 +110,8 @@ fn doctor(cfg: &Config) -> Result<()> {
     model.ready()?;
     let t = std::time::Instant::now();
     let mut n = 0;
-    let ask = llm::Ask { messages: vec![llm::Msg::user("Count from one to twenty in words.")], temperature: 0.0, max_tokens: 60, schema: None };
+    let ask =
+        llm::Ask { messages: vec![llm::Msg::user("Count from one to twenty in words.")], temperature: 0.0, max_tokens: 60, schema: None };
     let mut first = None;
     model.chat(&ask, &mut |_| {
         n += 1;
@@ -118,7 +119,12 @@ fn doctor(cfg: &Config) -> Result<()> {
         true
     })?;
     let rest = t.elapsed() - first.unwrap_or_default();
-    println!("model    {} on {}, about {:.0} tokens a second", model.name(), cfg.model.backend, f64::from(n) / rest.as_secs_f64().max(0.001));
+    println!(
+        "model    {} on {}, about {:.0} tokens a second",
+        model.name(),
+        cfg.model.backend,
+        f64::from(n) / rest.as_secs_f64().max(0.001)
+    );
     Ok(())
 }
 

@@ -67,7 +67,10 @@ pub enum Kind {
 
 impl Kind {
     fn key(self) -> &'static str {
-        match self { Kind::Fact => "fact", Kind::Episode => "episode" }
+        match self {
+            Kind::Fact => "fact",
+            Kind::Episode => "episode",
+        }
     }
 }
 
@@ -102,8 +105,15 @@ const FACT: &str = "id, topic, text, quote, learned, importance, emotion, supers
 
 fn fact(r: &Row) -> rusqlite::Result<Fact> {
     Ok(Fact {
-        id: r.get(0)?, topic: r.get(1)?, text: r.get(2)?, quote: r.get(3)?, learned: r.get(4)?,
-        importance: r.get(5)?, emotion: r.get(6)?, superseded_by: r.get(7)?, superseded_at: r.get(8)?,
+        id: r.get(0)?,
+        topic: r.get(1)?,
+        text: r.get(2)?,
+        quote: r.get(3)?,
+        learned: r.get(4)?,
+        importance: r.get(5)?,
+        emotion: r.get(6)?,
+        superseded_by: r.get(7)?,
+        superseded_at: r.get(8)?,
         vec: from_blob(&r.get::<_, Vec<u8>>(9)?),
     })
 }
@@ -112,8 +122,12 @@ const MESSAGE: &str = "id, at, hers, text, impact, kind";
 
 fn message(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
-        id: r.get(0)?, at: r.get(1)?, hers: r.get(2)?, text: r.get(3)?,
-        impact: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(), kind: r.get(5)?,
+        id: r.get(0)?,
+        at: r.get(1)?,
+        hers: r.get(2)?,
+        text: r.get(3)?,
+        impact: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(),
+        kind: r.get(5)?,
     })
 }
 
@@ -178,7 +192,10 @@ impl Store {
     pub fn counts(&self) -> Result<(i64, i64, i64)> {
         Ok(self.db.query_row(
             "SELECT (SELECT count(*) FROM messages), (SELECT count(*) FROM facts WHERE superseded_by IS NULL),
-             (SELECT count(*) FROM episodes)", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
+             (SELECT count(*) FROM episodes)",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )?)
     }
 
     // --- facts --------------------------------------------------------------------
@@ -223,13 +240,19 @@ impl Store {
     // --- episodes and sleep ---------------------------------------------------------
 
     pub fn episodes(&self) -> Result<Vec<Episode>> {
-        self.rows(
-            "SELECT id, at, gist, feeling, valence, arousal, importance, faded, vec FROM episodes ORDER BY id", [],
-            |r| Ok(Episode {
-                id: r.get(0)?, at: r.get(1)?, gist: r.get(2)?, feeling: r.get(3)?, valence: r.get(4)?,
-                arousal: r.get(5)?, importance: r.get(6)?, faded: r.get(7)?, vec: from_blob(&r.get::<_, Vec<u8>>(8)?),
-            }),
-        )
+        self.rows("SELECT id, at, gist, feeling, valence, arousal, importance, faded, vec FROM episodes ORDER BY id", [], |r| {
+            Ok(Episode {
+                id: r.get(0)?,
+                at: r.get(1)?,
+                gist: r.get(2)?,
+                feeling: r.get(3)?,
+                valence: r.get(4)?,
+                arousal: r.get(5)?,
+                importance: r.get(6)?,
+                faded: r.get(7)?,
+                vec: from_blob(&r.get::<_, Vec<u8>>(8)?),
+            })
+        })
     }
 
     /// Turn a stretch of chat into one episode, and mark those messages as slept on.
@@ -296,7 +319,13 @@ impl Store {
 
     pub fn selves(&self) -> Result<Vec<SelfMemory>> {
         self.rows("SELECT id, origin, text, private, vec FROM self_memory ORDER BY id", [], |r| {
-            Ok(SelfMemory { id: r.get(0)?, origin: r.get(1)?, text: r.get(2)?, private: r.get(3)?, vec: from_blob(&r.get::<_, Vec<u8>>(4)?) })
+            Ok(SelfMemory {
+                id: r.get(0)?,
+                origin: r.get(1)?,
+                text: r.get(2)?,
+                private: r.get(3)?,
+                vec: from_blob(&r.get::<_, Vec<u8>>(4)?),
+            })
         })
     }
 

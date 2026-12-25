@@ -69,8 +69,21 @@ impl App {
             log.push((Who::Note, "Say something. She'll remember it. /help shows the rest.".into()));
         }
         Self {
-            log, input: vec![], cursor: 0, sent: vec![], recall_at: 0, mood, thought: None, show_mind: false, stage: None,
-            speaking: false, pending: Default::default(), scroll: 0, counts, model, born: Instant::now(),
+            log,
+            input: vec![],
+            cursor: 0,
+            sent: vec![],
+            recall_at: 0,
+            mood,
+            thought: None,
+            show_mind: false,
+            stage: None,
+            speaking: false,
+            pending: Default::default(),
+            scroll: 0,
+            counts,
+            model,
+            born: Instant::now(),
         }
     }
 
@@ -174,8 +187,12 @@ impl App {
             }
             KeyCode::Char('w') if ctrl => {
                 let mut i = self.cursor;
-                while i > 0 && self.input[i - 1] == ' ' { i -= 1; }
-                while i > 0 && self.input[i - 1] != ' ' { i -= 1; }
+                while i > 0 && self.input[i - 1] == ' ' {
+                    i -= 1;
+                }
+                while i > 0 && self.input[i - 1] != ' ' {
+                    i -= 1;
+                }
                 self.input.drain(i..self.cursor);
                 self.cursor = i;
             }
@@ -195,7 +212,8 @@ impl App {
             KeyCode::Home => self.cursor = 0,
             KeyCode::End => self.cursor = self.input.len(),
             KeyCode::Up | KeyCode::Down if !self.sent.is_empty() => {
-                self.recall_at = if code == KeyCode::Up { self.recall_at.saturating_sub(1) } else { (self.recall_at + 1).min(self.sent.len()) };
+                self.recall_at =
+                    if code == KeyCode::Up { self.recall_at.saturating_sub(1) } else { (self.recall_at + 1).min(self.sent.len()) };
                 self.input = self.sent.get(self.recall_at).map(|s| s.chars().collect()).unwrap_or_default();
                 self.cursor = self.input.len();
             }
@@ -233,7 +251,10 @@ impl App {
             self.mind(f, m);
         }
         let skip = (cy + 1).saturating_sub(input_h - 2);
-        let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(if self.stage.is_some() { LINE } else { YOU })).padding(Padding::horizontal(1));
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(if self.stage.is_some() { LINE } else { YOU }))
+            .padding(Padding::horizontal(1));
         let text: Vec<Line> = if self.input.is_empty() {
             vec![Line::styled("Write to her", Style::new().fg(DIM))]
         } else {
@@ -260,12 +281,20 @@ impl App {
         // Her pulse. Calm is slow and flat, upset is fast and tall.
         let t = self.born.elapsed().as_secs_f64() * (0.6 + 2.4 * self.mood.arousal);
         let bars = ["▁", "▂", "▃", "▄", "▅", "▆", "▇"];
-        let pulse: String = (0..room.min(48)).map(|i| {
-            let x = t - i as f64 * 0.22;
-            let beat = (x.sin() * 0.5 + 0.5).powi(6) + 0.25 * ((x * 2.7).sin() * 0.5 + 0.5).powi(4);
-            bars[((beat * (0.35 + self.mood.arousal) * 6.0) as usize).min(6)]
-        }).collect();
-        let tone = if self.mood.hurt.max(self.mood.irritation) > 0.3 { BAD } else if self.mood.valence > 0.4 { GOOD } else { HER };
+        let pulse: String = (0..room.min(48))
+            .map(|i| {
+                let x = t - i as f64 * 0.22;
+                let beat = (x.sin() * 0.5 + 0.5).powi(6) + 0.25 * ((x * 2.7).sin() * 0.5 + 0.5).powi(4);
+                bars[((beat * (0.35 + self.mood.arousal) * 6.0) as usize).min(6)]
+            })
+            .collect();
+        let tone = if self.mood.hurt.max(self.mood.irritation) > 0.3 {
+            BAD
+        } else if self.mood.valence > 0.4 {
+            GOOD
+        } else {
+            HER
+        };
         let mut line = left;
         line.push(Span::raw("  "));
         line.push(Span::styled(pulse, Style::new().fg(tone).dim()));
@@ -302,14 +331,22 @@ impl App {
     }
 
     fn mind(&self, f: &mut Frame, a: Rect) {
-        let block = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(LINE))
-            .title(Span::styled(" her mind ", Style::new().fg(HER))).padding(Padding::horizontal(1));
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(LINE))
+            .title(Span::styled(" her mind ", Style::new().fg(HER)))
+            .padding(Padding::horizontal(1));
         let w = a.width.saturating_sub(4) as usize;
         let m = &self.mood;
         let mut l: Vec<Line> = Vec::new();
         for (n, v, c) in [
-            ("pleased", (m.valence + 1.0) / 2.0, GOOD), ("worked up", m.arousal, HER), ("irritated", m.irritation, BAD),
-            ("hurt", m.hurt, BAD), ("flustered", m.embarrassment, HER), ("worried", m.concern, YOU), ("trust", m.bond, GOOD),
+            ("pleased", (m.valence + 1.0) / 2.0, GOOD),
+            ("worked up", m.arousal, HER),
+            ("irritated", m.irritation, BAD),
+            ("hurt", m.hurt, BAD),
+            ("flustered", m.embarrassment, HER),
+            ("worried", m.concern, YOU),
+            ("trust", m.bond, GOOD),
         ] {
             let room = w.saturating_sub(12);
             let full = (v.clamp(0.0, 1.0) * room as f64).round() as usize;
@@ -333,7 +370,15 @@ impl App {
             part("this is", &t.kind.replace('_', " "), DIM);
             part("it makes me feel", &t.feeling, HER);
             part("I remember", &t.remembered.join("\n"), YOU);
-            part("do I really know?", match t.knows { Some(true) => "yes", Some(false) => "no, and I'll say so", None => "" }, YOU);
+            part(
+                "do I really know?",
+                match t.knows {
+                    Some(true) => "yes",
+                    Some(false) => "no, and I'll say so",
+                    None => "",
+                },
+                YOU,
+            );
             part("I think", &t.thought, HER);
             part("worked out", t.sum.as_deref().unwrap_or(""), GOOD);
             part("I won't say", &t.hold_back, BAD);
@@ -358,7 +403,13 @@ fn wrap(s: &str, width: usize) -> Vec<String> {
         }
         while word.width() > width {
             let mut n = 0;
-            let cut = word.char_indices().find(|(_, c)| { n += c.width().unwrap_or(0); n > width }).map_or(word.len(), |(i, _)| i.max(1));
+            let cut = word
+                .char_indices()
+                .find(|(_, c)| {
+                    n += c.width().unwrap_or(0);
+                    n > width
+                })
+                .map_or(word.len(), |(i, _)| i.max(1));
             let rest = word.split_off(cut);
             out.last_mut().unwrap().push_str(&word);
             out.push(String::new());
@@ -392,7 +443,9 @@ fn wrap_input(input: &[char], cursor: usize, width: usize) -> (Vec<String>, u16,
 
 fn work(mut mind: Mind, auto_sleep: bool, rx: Receiver<Cmd>, tx: Sender<Out>) {
     let nap = |mind: &mut Mind, tx: &Sender<Out>| -> Result<()> {
-        let r = mind.sleep(&mut |_| { tx.send(Out::Ev(Ev::Stage("asleep, sorting memories"))).ok(); })?;
+        let r = mind.sleep(&mut |_| {
+            tx.send(Out::Ev(Ev::Stage("asleep, sorting memories"))).ok();
+        })?;
         tx.send(Out::Note(format!("She slept: {r}.")))?;
         tx.send(Out::Ev(Ev::Mood(Box::new(mind.mood()?))))?;
         Ok(())
@@ -405,7 +458,9 @@ fn work(mut mind: Mind, auto_sleep: bool, rx: Receiver<Cmd>, tx: Sender<Out>) {
     };
     let start = |mind: &mut Mind| -> Result<()> {
         mind.digest()?;
-        if auto_sleep && mind.needs_sleep()? { nap(mind, &tx)?; }
+        if auto_sleep && mind.needs_sleep()? {
+            nap(mind, &tx)?;
+        }
         Ok(())
     };
     if let Err(e) = start(&mut mind) {
@@ -414,14 +469,27 @@ fn work(mut mind: Mind, auto_sleep: bool, rx: Receiver<Cmd>, tx: Sender<Out>) {
     counts(&mind, &tx);
     for cmd in rx {
         let r = match cmd {
-            Cmd::Say(s) => mind.turn(&s, &mut |e| { tx.send(Out::Ev(e)).ok(); }).and_then(|_| mind.digest().map(|_| ())),
+            Cmd::Say(s) => mind
+                .turn(&s, &mut |e| {
+                    tx.send(Out::Ev(e)).ok();
+                })
+                .and_then(|_| mind.digest().map(|_| ())),
             Cmd::Sleep => mind.digest().and_then(|_| nap(&mut mind, &tx)),
-            Cmd::Name(n) => mind.store.set_meta("name", &n).map(|_| { tx.send(Out::Note(format!("She'll call you {n}."))).ok(); }),
+            Cmd::Name(n) => mind.store.set_meta("name", &n).map(|_| {
+                tx.send(Out::Note(format!("She'll call you {n}."))).ok();
+            }),
             Cmd::Facts => mind.store.facts().map(|all| {
-                let l: Vec<String> = all.iter().filter(|f| f.superseded_by.is_none()).map(|f| {
-                    let old: Vec<String> = crate::recall::history(&all, f.id).into_iter().map(|(t, at)| format!("   before {}: {t}", crate::mind::date(at))).collect();
-                    [vec![format!("· {}", f.text)], old].concat().join("\n")
-                }).collect();
+                let l: Vec<String> = all
+                    .iter()
+                    .filter(|f| f.superseded_by.is_none())
+                    .map(|f| {
+                        let old: Vec<String> = crate::recall::history(&all, f.id)
+                            .into_iter()
+                            .map(|(t, at)| format!("   before {}: {t}", crate::mind::date(at)))
+                            .collect();
+                        [vec![format!("· {}", f.text)], old].concat().join("\n")
+                    })
+                    .collect();
                 tx.send(Out::Note(if l.is_empty() { "She doesn't know anything about you yet.".into() } else { l.join("\n") })).ok();
             }),
         };
@@ -455,7 +523,9 @@ pub fn run(mind: Mind, model: String, auto_sleep: bool) -> Result<()> {
                             return Ok(());
                         }
                     }
-                    Event::Paste(s) => s.chars().map(|c| if c.is_control() { ' ' } else { c }).for_each(|c| { app.key(KeyCode::Char(c), false, &tx); }),
+                    Event::Paste(s) => s.chars().map(|c| if c.is_control() { ' ' } else { c }).for_each(|c| {
+                        app.key(KeyCode::Char(c), false, &tx);
+                    }),
                     Event::Mouse(m) if m.kind == MouseEventKind::ScrollUp => app.scroll = app.scroll.saturating_add(3),
                     Event::Mouse(m) if m.kind == MouseEventKind::ScrollDown => app.scroll = app.scroll.saturating_sub(3),
                     _ => {}
@@ -487,7 +557,9 @@ mod tests {
     fn a_reply_streams_in_and_the_mind_shows() {
         let mut a = app();
         let (tx, rx) = channel();
-        "hello".chars().for_each(|c| { a.key(KeyCode::Char(c), false, &tx); });
+        "hello".chars().for_each(|c| {
+            a.key(KeyCode::Char(c), false, &tx);
+        });
         a.key(KeyCode::Enter, false, &tx);
         assert!(matches!(rx.try_recv(), Ok(Cmd::Say(s)) if s == "hello"));
         a.take(Out::Ev(Ev::Thought(Box::new(Thought { hold_back: "I missed them".into(), ..Thought::default() }))));
@@ -495,7 +567,9 @@ mod tests {
         a.tick();
         assert!(!screen(&mut a, 110, 40).contains("You're late."), "it types, it doesn't pop in");
         a.flush();
-        "/mind".chars().for_each(|c| { a.key(KeyCode::Char(c), false, &tx); });
+        "/mind".chars().for_each(|c| {
+            a.key(KeyCode::Char(c), false, &tx);
+        });
         a.key(KeyCode::Enter, false, &tx);
         let s = screen(&mut a, 110, 40);
         assert!(s.contains("You're late.") && s.contains("I missed them") && s.contains("her mind"), "{s}");
