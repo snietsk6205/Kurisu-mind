@@ -513,6 +513,7 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
     let mut her = Her::wake_as(line, 0, &home)?;
     let (mut right, mut leaks) = (0, 0);
     let count = all.len();
+    let mut asked = Vec::new();
     for l in rng.pick(&all, count) {
         let f: Vec<&str> = l.split('|').map(str::trim).collect();
         let t = her.say(f[0])?;
@@ -523,10 +524,13 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
         let denies = "never told me/nobody's mentioned/what you're talking about/nobody told me/no one told me/what you're implying/i don't know her/i don't know him";
         let ok = match f[1] {
             "?" => one_of(lost),
-            want if want.contains("know") || want.contains("no") && want.contains("never") => one_of(want),
+            // Where not knowing is right, every way of saying so is.
+            want if want.contains("know") => one_of(want) || one_of(lost),
+            want if want.contains("no") && want.contains("never") => one_of(want),
             want => one_of(want) && !one_of(denies),
         };
         let leak = f.get(2).is_some_and(|x| one_of(x));
+        asked.push(json!({"line": line, "about": f[0], "says": [f[0]], "replies": [t.reply]}));
         right += usize::from(ok && !leak);
         leaks += usize::from(leak);
         println!(
@@ -548,6 +552,8 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
         );
     }
     her.kill();
+    // For the judge, who checks all forty against canon/ without a word list.
+    std::fs::write(root().join(format!("eval-out/canon-{line}.json")), serde_json::to_string_pretty(&asked)?)?;
     rep.add(&format!("canon, {line}: 90% right"), right * 10 >= count * 9, format!("{right}/{count}"));
     rep.add(&format!("canon, {line}: knows nothing she shouldn't"), leaks == 0, format!("{leaks} leaks"));
     Ok(())

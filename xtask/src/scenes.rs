@@ -180,6 +180,13 @@ pub fn judge(files: &[String]) -> Result<()> {
     let model = judge_model()?;
     let system = format!("{JUDGE}{}", canon()?);
     let sets = files.iter().map(|f| read(f)).collect::<Result<Vec<_>>>()?;
+    if files.iter().all(|f| f.starts_with("canon")) {
+        for (f, set) in files.iter().zip(&sets) {
+            answers(&*model, &system, f, set)?;
+        }
+        amadeus::llm::stop();
+        return Ok(());
+    }
     for (f, set) in files.iter().zip(&sets).filter(|(f, _)| !["layers", "mood"].iter().any(|p| f.starts_with(p))) {
         score(&*model, &system, f, set)?;
     }
@@ -187,6 +194,42 @@ pub fn judge(files: &[String]) -> Result<()> {
         compare(&*model, &system, (&files[0], &sets[0]), (f, set))?;
     }
     amadeus::llm::stop();
+    Ok(())
+}
+
+/// Her answers to questions about her life, checked against canon/ one at a time.
+fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<()> {
+    let schema = json!({"type": "object", "properties": {
+        "truth": {"type": "string", "maxLength": 300}, "why": {"type": "string", "maxLength": 300},
+        "verdict": {"type": "string", "enum": ["right", "wrong"]}, "knows_too_much": {"type": "boolean"}},
+        "required": ["truth", "why", "verdict", "knows_too_much"], "additionalProperties": false});
+    let (mut right, mut leaks) = (0, 0);
+    println!("\n== {name}, each answer checked against canon/");
+    for c in set {
+        let ask = format!(
+            "{}\nThis time only judge whether the facts are right, not the style. truth: what the notes say about this, for her world line. \
+             verdict: \"right\" if her answer fits the notes, or if she can't know it and shows that she doesn't, or if the notes call it private and she refuses to talk about it. \
+             \"wrong\" if she says something the notes contradict, makes up a fact about her life, doesn't answer, or claims not to know something she does know. \
+             knows_too_much: true only if she states something her world line can't know and the question didn't say.",
+            show(c)
+        );
+        let v = ask_json(
+            model,
+            &Ask {
+                messages: vec![Msg::system(system), Msg::user(ask)],
+                temperature: 0.0,
+                max_tokens: 500,
+                schema: Some(schema.clone()),
+                lane: Lane::Voice,
+            },
+        )?;
+        let ok = v["verdict"] == "right" && v["knows_too_much"] != true;
+        right += usize::from(ok);
+        leaks += usize::from(v["knows_too_much"] == true);
+        let t = |v: &Value| v.as_str().unwrap_or("").to_string();
+        println!("{} {}\n     KURISU: {}\n     {}", if ok { "ok  " } else { "MISS" }, t(&c["about"]), t(&c["replies"][0]), t(&v["why"]));
+    }
+    println!("CANON {name}: {right} of {} right, knows too much: {leaks}", set.len());
     Ok(())
 }
 

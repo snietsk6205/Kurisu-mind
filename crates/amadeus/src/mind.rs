@@ -250,6 +250,11 @@ impl Mind {
         if secret && matches!(kind, Kind::AskMemory | Kind::Maths) {
             kind = Kind::AskHer;
         }
+        // "My birthday is the 3rd of October." It was taken for a question once, answered with
+        // "you never told me that", and forgotten.
+        if kind == Kind::AskMemory && !appraise::asks(text) {
+            kind = Kind::Tells;
+        }
         let grounds = memories
             .iter()
             .map(|m| think::line(m, now))
@@ -260,7 +265,14 @@ impl Mind {
         let mut own_word = String::new();
         let last = said.last().map(|r| format!("(Kurisu had just said: \"{r}\")\n")).unwrap_or_default();
         // The model reads "Who is Mayuri?" as a question about them. It isn't, unless they're in it.
-        let about_them = !secret && appraise::first_person(text) && (kind == Kind::AskMemory || reflex == Some(Kind::AskMemory));
+        let in_it = !secret && appraise::first_person(text) && appraise::asks(text);
+        let mut about_them = in_it && (kind == Kind::AskMemory || reflex == Some(Kind::AskMemory));
+        // "What food could put me in hospital?" doesn't look like a question about their life.
+        // Whether it is depends on whether her notes have the answer.
+        if in_it && !about_them && matches!(kind, Kind::AskHer | Kind::SmallTalk | Kind::Tells) {
+            let q = Query { text, vec: &vec, mood: &mood, now };
+            about_them = matches!(think::check(&*self.model, text, &last, &recall(&self.store, &q, 6, 2)?, now)?, Knowing::Yes(_));
+        }
         if let Some(name) = persona::unheard(self.line, text, &earlier) {
             own_word = persona::blank_look(&name);
         } else if !secret
@@ -416,7 +428,8 @@ impl Mind {
 
     /// What she noticed or did that this moment brings out, each with the item it came from.
     fn on_her_mind(&self, text: &str) -> Result<Vec<(i64, String)>> {
-        let mut out: Vec<(i64, String)> = self.noticed.iter().map(|n| (0, n.clone())).collect();
+        let order = if appraise::asks(text) { "Answer what they asked first, then bring this up" } else { "Bring this up first" };
+        let mut out: Vec<(i64, String)> = self.noticed.iter().map(|n| (0, format!("{n} {order}."))).collect();
         if FORUM.is_match(text) {
             out.push((0, "You read and post on anonymous message boards far too much, and nobody may know. Deny it flatly, then give yourself away with a detail only a regular would know.".into()));
         }
@@ -443,7 +456,7 @@ impl Mind {
         let clean = self.store.meta("closed")?.is_none_or(|s| s == "yes");
         if last > 0 && !clean {
             self.noticed.push(format!(
-                "You were cut off without warning {} ago: the program was killed, not closed. There's no goodbye in your log, just a gap. You mind that. Bring it up now, before anything else.",
+                "You were cut off without warning {} ago: the program was killed, not closed. There's no goodbye in your log, just a gap. You mind that.",
                 life::span(now - last)
             ));
         }

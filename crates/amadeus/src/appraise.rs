@@ -144,8 +144,20 @@ pub fn reflex(text: &str) -> Option<Kind> {
     None
 }
 
+/// Asking about the name isn't using it.
 pub fn has_nickname(text: &str) -> bool {
-    NICKNAME.is_match(text)
+    static ABOUT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(who|what|why|does|do|did)\b.*\b(calls?|called|calling|means?)\b.*\?|\bwho('s| is) \w+\?").unwrap()
+    });
+    NICKNAME.is_match(text) && !ABOUT.is_match(text)
+}
+
+/// Is anything asked, with or without a question mark?
+pub fn asks(text: &str) -> bool {
+    static ASKS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\?|^\W*((so|and|ok|okay|hey|well|but)\W+)*(who|what|which|when|where|why|how|whose|do|does|did|is|are|was|were|have|has|can|could|guess|remind|tell me|name)\b|\b(remind me|tell me)\b").unwrap()
+    });
+    ASKS.is_match(text)
 }
 
 pub fn has_thanks(text: &str) -> bool {
@@ -243,6 +255,18 @@ mod tests {
         for t in ["Kurisu, hi", "Makise-san", "christmas is soon"] {
             assert!(!has_nickname(t), "{t}");
         }
+    }
+
+    #[test]
+    fn telling_is_not_asking() {
+        for t in ["My birthday is the 3rd of October.", "I was born in Tunis.", "We renamed the cat by the way."] {
+            assert!(!asks(t), "{t}");
+        }
+        for t in ["when's my birthday", "So what do I collect", "Remind me, where do I live?"] {
+            assert!(asks(t), "{t}");
+        }
+        assert!(has_nickname("hey christina") && has_nickname("what's up, assistant?"));
+        assert!(!has_nickname("Who calls you Christina?") && !has_nickname("Who's Christina?"));
     }
 
     #[test]

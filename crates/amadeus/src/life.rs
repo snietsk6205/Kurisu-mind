@@ -211,6 +211,9 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
         ))?;
     } else if mine(&s("remark")) && honest(&s("remark")) {
         store.add_item(&item("news", g.topic, s("remark"), false))?;
+    } else if mine(&s("note")) && honest(&s("note")) {
+        // The casual version was no good. The page itself still is something to talk about.
+        store.add_item(&item("news", g.topic, s("note"), false))?;
     }
     Ok(())
 }

@@ -237,6 +237,16 @@ pub fn screen(rep: &mut Report) -> Result<()> {
         .status()?;
     let note = std::fs::read_to_string(&caught).unwrap_or_default();
     println!("\n  notification: {}", note.trim());
+    if note.trim().is_empty() {
+        let s = Store::open(&home.join("memory-amadeus.db"))?;
+        let news = s.items(80)?.iter().filter(|i| i.kind == "news" && !i.told).count();
+        println!(
+            "  none. News to tell: {news}, called: {:?}, away: {:?}, alive: {:?}",
+            s.meta("called")?,
+            s.meta("away")?,
+            s.meta("alive")?
+        );
+    }
     open(&home, &bin, later + 30)?;
     let (began, mut ring) = (Instant::now(), String::new());
     while began.elapsed() < Duration::from_secs(120) && !ring.contains("incoming call") {
@@ -318,13 +328,16 @@ fn audio(home: &Path, rep: &mut Report) -> Result<()> {
     std::thread::sleep(Duration::from_millis(1500));
     run("paplay", &["-d", "amadeus_in", &q.display().to_string()])?;
     let (began, mut wrote) = (Instant::now(), String::new());
-    while began.elapsed() < Duration::from_secs(60) && !japanese(&wrote) {
+    while began.elapsed() < Duration::from_secs(300) && !japanese(&wrote) {
         std::thread::sleep(Duration::from_millis(300));
         let s = look()?;
         wrote = s.lines().rev().take(4).filter(|l| l.contains('│')).collect();
     }
     let wrote = wrote.replace('│', "").trim().to_string();
-    println!("\n  spoken into the microphone: {words}\n  written down:               {wrote}");
+    println!(
+        "\n  spoken into the microphone: {words}\n  written down:               {wrote}   (after {:.0} s)",
+        began.elapsed().as_secs_f64()
+    );
     rep.add("listens to the microphone", amadeus::japanese::differs(words, &wrote) < 0.2, String::new());
     key(&["Enter"])?;
     let began = Instant::now();

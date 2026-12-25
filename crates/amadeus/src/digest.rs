@@ -98,6 +98,7 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         }
         let replaces = match f["relation"].as_str() {
             Some("changes_old_note") => old.filter(|o| related(&o.text, &text)).map(|o| o.id),
+            _ if instead(&m.text, &text, &known).is_some() => instead(&m.text, &text, &known),
             Some("same_as_old_note") if old.is_some_and(|o| covers(&o.text, &text)) => {
                 again.push(old.unwrap().id);
                 continue;
@@ -188,6 +189,24 @@ fn grounded(fact: &str, message: &str, before: &str, who: &str, date: &str) -> b
     }
 }
 
+/// "I live in Grenoble now, not Lyon": the note with Lyon in it is the one that's out of date,
+/// even when the model calls the new one unrelated.
+fn instead(message: &str, new: &str, known: &[crate::recall::Remembered]) -> Option<i64> {
+    static NOT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(?:not|instead of|rather than|any ?more,? not) (?:in |at |the |a |an |my )?(\w{3,})\s*(?:any ?more)?\s*(?:[.,!;]|$)",
+        )
+        .unwrap()
+    });
+    let gone = stems(&NOT.captures_iter(message).map(|c| c[1].to_string()).collect::<Vec<_>>().join(" "));
+    let (new, person) = (stems(new), stems("the user"));
+    let hit = |k: &&crate::recall::Remembered| {
+        let old = stems(&k.text);
+        gone.iter().any(|w| old.contains(w) && !new.contains(w)) && old.iter().any(|w| new.contains(w) && !person.contains(w))
+    };
+    known.iter().filter(|k| k.id > 0).find(hit).map(|k| k.id)
+}
+
 fn same(a: &str, b: &str) -> bool {
     stems(a) == stems(b)
 }
@@ -246,6 +265,23 @@ mod tests {
         assert_eq!(plain("The user is learning the harp on 25 December 2026.", "25 December 2026"), "The user is learning the harp.");
         assert_eq!(plain("Sam is in year two of law as of December 25, 2026.", "25 December 2026"), "Sam is in year two of law.");
         assert_eq!(plain("Sam's exam is on 3 May 2027.", "25 December 2026"), "Sam's exam is on 3 May 2027.");
+    }
+
+    #[test]
+    fn a_named_old_fact_is_replaced() {
+        let note = |id, text: &str| crate::recall::Remembered {
+            kind: Kind::Fact,
+            id,
+            at: 0,
+            text: text.into(),
+            before: vec![],
+            score: 0.0,
+            relevance: 0.0,
+        };
+        let known = [note(1, "The user lives in Lyon on the fourth floor."), note(2, "The user collects old maps from Lyon.")];
+        assert_eq!(instead("I moved! I live in Grenoble now, not Lyon.", "The user lives in Grenoble.", &known), Some(1));
+        assert_eq!(instead("I live in Grenoble.", "The user lives in Grenoble.", &known), None);
+        assert_eq!(instead("I'm not sure, I play the harp.", "The user plays the harp.", &known), None);
     }
 
     #[test]
