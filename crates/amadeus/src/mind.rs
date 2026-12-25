@@ -94,6 +94,8 @@ pub struct Mind {
     skew: i64,
     /// How many replies she tries out before sending one. 1 streams the first straight out.
     pub drafts: usize,
+    /// Parts of her switched off by AMADEUS_WITHOUT, to find out whether they earn their place.
+    without: String,
     /// Things about this start or the last moment that she'll notice once.
     pub noticed: Vec<String>,
     /// Drafts thrown away, and replies that needed the fallback line.
@@ -127,8 +129,19 @@ impl Draft {
 impl Mind {
     pub fn new(store: Store, line: Line, model: Arc<dyn Model>) -> Result<Self> {
         let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-        let m =
-            Self { store, line, model, focus: vec![], clock_matters: true, skew, drafts: 3, noticed: vec![], redrafts: 0, fallbacks: 0 };
+        let m = Self {
+            store,
+            line,
+            model,
+            focus: vec![],
+            clock_matters: true,
+            skew,
+            drafts: 3,
+            without: std::env::var("AMADEUS_WITHOUT").unwrap_or_default(),
+            noticed: vec![],
+            redrafts: 0,
+            fallbacks: 0,
+        };
         let mut m = m;
         persona::seed(&m.store, line, m.now())?;
         let now = m.now();
@@ -138,6 +151,10 @@ impl Mind {
 
     pub fn now(&self) -> i64 {
         Local::now().timestamp() + self.skew
+    }
+
+    fn lacks(&self, part: &str) -> bool {
+        self.without.split_whitespace().any(|w| w == part)
     }
 
     pub fn who(&self) -> String {
@@ -199,7 +216,7 @@ impl Mind {
         let who = self.who();
         let before = history.iter().rev().filter(|m| m.role == "user").nth(1).filter(|_| history.len() > 2 + warm_up().len());
         let own = self.own_past()?;
-        let selves = associate(&own, text, before.map_or("", |m| &m.text), 4);
+        let selves = if self.lacks("association") { vec![] } else { associate(&own, text, before.map_or("", |m| &m.text), 4) };
         let mut scene = self.scene(&who, &mood, &memories, now);
         let mut lately_hers = self.on_her_mind(text)?;
         if !lately_hers.is_empty() {
@@ -513,7 +530,7 @@ impl Mind {
         if who != NOBODY {
             s.push(format!("You're talking to {who}."));
         }
-        if let Some(c) = mood.colour() {
+        if let Some(c) = mood.colour().filter(|_| !self.lacks("mood")) {
             s.push(format!("You're {c}."));
         }
         let notes: Vec<_> =
@@ -621,7 +638,8 @@ impl Mind {
     /// one that sounds most like her. One draft is a coin toss. The best of three isn't.
     fn choose(&mut self, history: &[Msg], notes: &str, t: &Thought, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<Option<String>> {
         let kind = duty.kind.unwrap_or(Kind::SmallTalk);
-        let fit = |x: &str, say: &str| if voice::usable_thought(x, kind) { format!("{say} {x}") } else { String::new() };
+        let quiet = self.lacks("thinking");
+        let fit = |x: &str, say: &str| if !quiet && voice::usable_thought(x, kind) { format!("{say} {x}") } else { String::new() };
         let moods =
             [String::new(), fit(&t.hold_back, "Something you'd never admit, though it nearly shows:"), fit(&t.feeling, "How you feel:")];
         let mut good: Vec<String> = Vec::new();
@@ -647,6 +665,7 @@ impl Mind {
         let careful = duty.careful();
         if !careful
             && self.drafts > 1
+            && !self.lacks("drafts")
             && let Some(line) = self.choose(history, notes, t, duty, on)?
         {
             on(Event::Say(line.clone()));

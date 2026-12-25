@@ -2,6 +2,7 @@
 //! `cargo xtask talk FILE`: send each line of a file to a fresh mind and print the chat.
 
 mod pool;
+mod scenes;
 
 use anyhow::{Context, Result, bail};
 use pool::{ARGUMENT, Item, POOL, UNKNOWN};
@@ -16,10 +17,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let r = match args.first().map(String::as_str) {
         Some("verify") => verify(args.iter().skip(1).cloned().collect()),
+        Some("scenes") => scenes::play(args.get(1).map_or("practice", String::as_str), &args[args.len().min(2)..]),
+        Some("judge") if args.len() > 1 => scenes::judge(&args[1..]),
         Some("talk") if args.len() > 1 => talk(Path::new(&args[1])),
         _ => {
             eprintln!(
-                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|critique ...] [seed=N]\ncargo xtask talk FILE\n\n\
+                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|critique ...] [seed=N]\ncargo xtask talk FILE\n\
+                 cargo xtask scenes practice|final [WITHOUT ...]   play thirty scenes, plain and as herself\n\
+                 cargo xtask judge FILE [FILE]                     score one, or compare two, blind\n\n\
                  Uses the model in your Amadeus settings, or in the file AMADEUS_CONFIG points to."
             );
             std::process::exit(2);
@@ -31,7 +36,7 @@ fn main() {
     }
 }
 
-fn root() -> PathBuf {
+pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
@@ -62,7 +67,7 @@ impl Rng {
 }
 
 /// A running Amadeus, spoken to exactly as the app speaks to its own mind.
-struct Her {
+pub struct Her {
     child: Child,
     stdin: ChildStdin,
     out: Receiver<Value>,
@@ -70,8 +75,8 @@ struct Her {
 }
 
 #[derive(Default)]
-struct Turn {
-    reply: String,
+pub struct Turn {
+    pub reply: String,
     thought: Value,
     learned: Value,
     secs: f64,
@@ -85,7 +90,7 @@ impl Her {
     }
 
     /// A chosen world line, some seconds into the future.
-    fn wake_as(line: &str, later: i64, home: &Path) -> Result<Self> {
+    pub fn wake_as(line: &str, later: i64, home: &Path) -> Result<Self> {
         let mut child = Command::new(binary())
             .arg("pipe")
             .env("AMADEUS_LINE", line)
@@ -126,7 +131,7 @@ impl Her {
         Ok(self.stdin.flush()?)
     }
 
-    fn say(&mut self, text: &str) -> Result<Turn> {
+    pub fn say(&mut self, text: &str) -> Result<Turn> {
         let start = Instant::now();
         self.send(text)?;
         let mut t = Turn::default();
@@ -155,13 +160,13 @@ impl Her {
     }
 
     /// SIGKILL. No goodbye, no flush.
-    fn kill(mut self) {
+    pub fn kill(mut self) {
         self.child.kill().ok();
         self.child.wait().ok();
     }
 }
 
-fn fresh_home(name: &str) -> Result<PathBuf> {
+pub fn fresh_home(name: &str) -> Result<PathBuf> {
     let home = root().join("eval-out").join(name);
     if home.exists() {
         std::fs::remove_dir_all(&home)?;

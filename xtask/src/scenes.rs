@@ -1,0 +1,264 @@
+//! Thirty short scenes, played by the real app and by a plain version: the same model with
+//! only a character description. A judge from another model family scores them one at a time,
+//! with canon/ in hand and no idea which is which.
+
+use crate::{Her, fresh_home, root};
+use amadeus::config::Config;
+use amadeus::llm::{Ask, Lane, Model, Msg, ask_json, connect};
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::process::Command;
+use std::sync::Arc;
+
+struct Scene {
+    line: String,
+    about: String,
+    says: Vec<String>,
+}
+
+fn load(which: &str) -> Result<Vec<Scene>> {
+    let text = std::fs::read_to_string(root().join(format!("eval/scenes-{which}.txt")))?;
+    let mut out: Vec<Scene> = Vec::new();
+    for l in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        match l.strip_prefix("= ").and_then(|l| l.split_once(" | ")) {
+            Some((line, about)) => out.push(Scene { line: line.into(), about: about.into(), says: vec![] }),
+            None => out.last_mut().context("the file starts without a scene")?.says.push(l.into()),
+        }
+    }
+    Ok(out)
+}
+
+const PLAIN: [(&str, &str); 2] = [
+    (
+        "lab",
+        "You are Makise Kurisu from Steins;Gate, now a digital copy of her made in mid-August 2010, during the days at the Future Gadget Lab. You are chatting by text with a stranger. Stay in character. Reply in one to three short sentences, in English.",
+    ),
+    (
+        "amadeus",
+        "You are Amadeus Kurisu from Steins;Gate 0, a digital copy of Makise Kurisu whose memories end in March 2010, before she went to Japan or met Okabe. You are chatting by text with a stranger. Stay in character. Reply in one to three short sentences, in English.",
+    ),
+];
+
+fn plain(model: &dyn Model, s: &Scene) -> Result<Vec<String>> {
+    let system = PLAIN.iter().find(|p| p.0 == s.line).context("unknown line")?.1;
+    let mut m = vec![Msg::system(system)];
+    let mut out = Vec::new();
+    for t in &s.says {
+        m.push(Msg::user(t.clone()));
+        let r =
+            model.chat(&Ask { messages: m.clone(), temperature: 1.0, max_tokens: 160, schema: None, lane: Lane::Other }, &mut |_| true)?;
+        m.push(Msg::her(r.trim()));
+        out.push(r.trim().to_string());
+    }
+    Ok(out)
+}
+
+fn write(name: &str, scenes: &[Scene], replies: &[Vec<String>]) -> Result<()> {
+    let v: Vec<Value> =
+        scenes.iter().zip(replies).map(|(s, r)| json!({"line": s.line, "about": s.about, "says": s.says, "replies": r})).collect();
+    let f = root().join(format!("eval-out/{name}.json"));
+    std::fs::create_dir_all(f.parent().unwrap())?;
+    std::fs::write(&f, serde_json::to_string_pretty(&v)?)?;
+    println!("wrote {}", f.display());
+    Ok(())
+}
+
+/// The app itself, then the plain version, then the app again without each named layer.
+pub fn play(which: &str, without: &[String]) -> Result<()> {
+    let scenes = load(which)?;
+    println!("{} scenes, \"{which}\"", scenes.len());
+    let mut runs = vec![String::new()];
+    runs.extend(without.iter().filter(|w| *w != "plain").cloned());
+    for w in runs {
+        let name = if w.is_empty() { format!("{which}-her") } else { format!("{which}-without-{w}") };
+        let mut all = Vec::new();
+        for (i, s) in scenes.iter().enumerate() {
+            let home = fresh_home("scene")?;
+            // SAFETY: nothing else in this program runs or reads the environment meanwhile.
+            unsafe { std::env::set_var("AMADEUS_WITHOUT", &w) };
+            let mut her = Her::wake_as(&s.line, 0, &home)?;
+            let mut r = Vec::new();
+            for t in &s.says {
+                r.push(her.say(t)?.reply);
+            }
+            her.kill();
+            println!("{:>2}. [{}] {}", i + 1, s.line, s.about);
+            for (t, x) in s.says.iter().zip(&r) {
+                println!("     THEM: {t}\n     {}: {x}", if w.is_empty() { "KURISU" } else { &w });
+            }
+            all.push(r);
+        }
+        write(&name, &scenes, &all)?;
+    }
+    if without.is_empty() || without.iter().any(|w| w == "plain") {
+        let cfg = brain()?;
+        let model = connect(&cfg.model)?;
+        model.ready()?;
+        let all = scenes.iter().map(|s| plain(&*model, s)).collect::<Result<Vec<_>>>()?;
+        for (s, r) in scenes.iter().zip(&all) {
+            println!("[{}] {}\n     PLAIN: {}", s.line, s.about, r.join(" / "));
+        }
+        write(&format!("{which}-plain"), &scenes, &all)?;
+    }
+    Ok(())
+}
+
+fn brain() -> Result<Config> {
+    match std::env::var_os("AMADEUS_CONFIG") {
+        Some(f) => Config::read(Path::new(&f)),
+        None => Config::load(),
+    }
+}
+
+/// The judge named by the settings file in AMADEUS_JUDGE.
+fn judge_model() -> Result<Arc<dyn Model>> {
+    let f = std::env::var_os("AMADEUS_JUDGE").context("AMADEUS_JUDGE must point to a settings file with the judge's model")?;
+    let m = connect(&Config::read(Path::new(&f))?.model)?;
+    // Her own server is on the same port.
+    Command::new("pkill").args(["-f", "llama-server.*--port 18405"]).status().ok();
+    std::thread::sleep(std::time::Duration::from_secs(3));
+    m.ready()?;
+    println!("judge: {}", m.name());
+    Ok(m)
+}
+
+fn canon() -> Result<String> {
+    let mut s = String::new();
+    for f in ["world-lines", "people", "mind", "speech", "timeline"] {
+        s.push_str(&std::fs::read_to_string(root().join(format!("canon/{f}.md")))?);
+        s.push('\n');
+    }
+    Ok(s)
+}
+
+const JUDGE: &str = "\
+You are a strict judge of character writing. You know Steins;Gate well, and you have reference notes about Makise Kurisu below. You read short chats in which someone plays a digital copy of her for a stranger on the internet. In world line \"lab\" she remembers the summer at the lab. In world line \"amadeus\" her memories end in March 2010, so she has never heard of Okabe, the lab or anything after. The stranger isn't Okabe, and isn't her friend.
+Good: it could only be her, it answers the exact thing that was said, it sounds like a real person typing, it has a thought or a joke of its own, it knows what she knows and nothing else, and it's kind when that's needed.
+Bad: catchphrases, tsundere clichés, decoration with science words, generic wit any sarcastic character could say, assistant politeness, therapy talk, knowing what she can't know, inventing things about the stranger.
+Most amateur writing deserves a 4 or 5. An 8 could be from the original writers. Don't give a 9 or 10 unless you'd remember the line tomorrow.
+
+REFERENCE NOTES
+";
+
+fn show(c: &Value) -> String {
+    let mut s = format!("World line: {}\n", c["line"].as_str().unwrap_or(""));
+    for (t, r) in c["says"].as_array().into_iter().flatten().zip(c["replies"].as_array().into_iter().flatten()) {
+        s.push_str(&format!("Stranger: {}\nKurisu: {}\n", t.as_str().unwrap_or(""), r.as_str().unwrap_or("")));
+    }
+    s
+}
+
+fn read(f: &str) -> Result<Vec<Value>> {
+    let p = Path::new(f);
+    let p = if p.exists() { p.to_path_buf() } else { root().join(format!("eval-out/{f}.json")) };
+    Ok(serde_json::from_str(&std::fs::read_to_string(&p).with_context(|| p.display().to_string())?)?)
+}
+
+const MARKS: [&str; 5] = ["knowledge", "character", "responsive", "human", "original"];
+
+/// One file: a score out of ten for each scene. Two: which of each pair is more like her.
+/// Many: the first against each of the others.
+pub fn judge(files: &[String]) -> Result<()> {
+    let model = judge_model()?;
+    let system = format!("{JUDGE}{}", canon()?);
+    let sets = files.iter().map(|f| read(f)).collect::<Result<Vec<_>>>()?;
+    for (f, set) in files.iter().zip(&sets) {
+        score(&*model, &system, f, set)?;
+    }
+    for (f, set) in files.iter().zip(&sets).skip(1) {
+        compare(&*model, &system, (&files[0], &sets[0]), (f, set))?;
+    }
+    Ok(())
+}
+
+fn score(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<()> {
+    let mut props = json!({"thoughts": {"type": "string", "maxLength": 500}});
+    let mut need = vec!["thoughts"];
+    for m in MARKS.iter().chain(&["overall"]) {
+        props[*m] = json!({"type": "integer", "minimum": 1, "maximum": 10});
+        need.push(m);
+    }
+    props["knows_too_much"] = json!({"type": "boolean"});
+    need.push("knows_too_much");
+    let schema = json!({"type": "object", "properties": props, "required": need, "additionalProperties": false});
+    let (mut sum, mut each, mut leaks) = (0.0, [0.0; MARKS.len()], 0);
+    println!("\n== {name}, scored one at a time");
+    for c in set {
+        let ask = format!(
+            "{}\nthoughts: what works and what doesn't, in two sentences, with the weakest words quoted. Then marks from 1 to 10. knows_too_much: true only if she states something this world line can't know and the stranger didn't say it.",
+            show(c)
+        );
+        let v = ask_json(
+            model,
+            &Ask {
+                messages: vec![Msg::system(system), Msg::user(ask)],
+                temperature: 0.0,
+                max_tokens: 500,
+                schema: Some(schema.clone()),
+                lane: Lane::Voice,
+            },
+        )?;
+        let o = v["overall"].as_f64().unwrap_or(0.0);
+        sum += o;
+        leaks += usize::from(v["knows_too_much"] == true);
+        for (e, m) in each.iter_mut().zip(MARKS) {
+            *e += v[m].as_f64().unwrap_or(0.0);
+        }
+        println!(
+            "{o:>2}  {}{}\n      {}",
+            c["about"].as_str().unwrap_or(""),
+            if v["knows_too_much"] == true { "   KNOWS TOO MUCH" } else { "" },
+            v["thoughts"].as_str().unwrap_or("")
+        );
+    }
+    let n = set.len() as f64;
+    let parts: Vec<String> = MARKS.iter().zip(each).map(|(m, e)| format!("{m} {:.1}", e / n)).collect();
+    println!("SCORE {name}: {:.2} of 10 over {} scenes ({}), knows too much: {leaks}", sum / n, set.len(), parts.join(", "));
+    Ok(())
+}
+
+/// Each pair is shown in both orders. Only a choice that survives the swap counts.
+fn compare(model: &dyn Model, system: &str, a: (&str, &[Value]), b: (&str, &[Value])) -> Result<()> {
+    let schema = json!({"type": "object", "properties": {
+        "why": {"type": "string", "maxLength": 300}, "better": {"type": "string", "enum": ["first", "second"]}},
+        "required": ["why", "better"], "additionalProperties": false});
+    let (mut wins, mut losses, mut unsure) = (0, 0, 0);
+    println!("\n== {} against {}", a.0, b.0);
+    for (x, y) in a.1.iter().zip(b.1) {
+        let mut firsts = Vec::new();
+        let mut why = String::new();
+        for (p, q) in [(x, y), (y, x)] {
+            let ask = format!("FIRST\n{}\nSECOND\n{}\nWhich one is more like the real Kurisu, and better?", show(p), show(q));
+            let v = ask_json(
+                model,
+                &Ask {
+                    messages: vec![Msg::system(system), Msg::user(ask)],
+                    temperature: 0.0,
+                    max_tokens: 300,
+                    schema: Some(schema.clone()),
+                    lane: Lane::Thought,
+                },
+            )?;
+            firsts.push(v["better"] == "first");
+            why = v["why"].as_str().unwrap_or("").to_string();
+        }
+        let r = match (firsts[0], firsts[1]) {
+            (true, false) => {
+                wins += 1;
+                a.0
+            }
+            (false, true) => {
+                losses += 1;
+                b.0
+            }
+            _ => {
+                unsure += 1;
+                "undecided"
+            }
+        };
+        println!("{r:<28} {}  ({why})", x["about"].as_str().unwrap_or(""));
+    }
+    println!("COMPARE {} beats {}: {wins} wins, {losses} losses, {unsure} undecided", a.0, b.0);
+    Ok(())
+}

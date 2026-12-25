@@ -98,6 +98,10 @@ pub fn path() -> PathBuf {
 }
 
 impl Config {
+    pub fn read(file: &std::path::Path) -> Result<Self> {
+        Ok(toml::from_str(&std::fs::read_to_string(file)?)?)
+    }
+
     pub fn load() -> Result<Self> {
         let p = path();
         match std::fs::read_to_string(&p) {
