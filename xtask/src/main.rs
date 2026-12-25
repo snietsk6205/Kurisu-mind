@@ -710,12 +710,16 @@ fn talk(file: &Path) -> Result<()> {
     let text = std::fs::read_to_string(file)?;
     let home = fresh_home("talk")?;
     let mut her = Her::wake(&home)?;
-    let mut last = Turn::default();
+    let (mut last, mut all) = (Turn::default(), Vec::new());
     for (i, l) in text.lines().map(str::trim).filter(|l| !l.is_empty()).enumerate() {
         last = her.say(l)?;
         println!("{}. THEM: {l}\n   KURISU: {}\n", i + 1, last.reply);
+        all.push(json!({"line": "amadeus", "about": l, "says": [l], "replies": [last.reply]}));
     }
     eprintln!("redrafts {}, fallback lines {}", last.redrafts, last.fallbacks);
+    // `cargo xtask judge` can score this file.
+    let name = file.file_stem().context("not a file")?.to_string_lossy();
+    std::fs::write(root().join(format!("eval-out/{name}.json")), serde_json::to_string_pretty(&all)?)?;
     her.kill();
     Ok(())
 }
