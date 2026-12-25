@@ -9,6 +9,7 @@ use crate::llm::{Ask, Lane, Model, Msg, ask_json};
 use crate::recall::{Remembered, stems};
 use crate::voice;
 use anyhow::Result;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::LazyLock;
@@ -247,7 +248,7 @@ pub enum Knowing {
 const OWN: &str = "\
 You look through Makise Kurisu's memories for her. You never guess. Someone has written to her. Fill in the JSON:
 asks_for: \"her_life\" if they ask for a fact about her, what she is, her work, or people, places and events in her life. \"other\" for opinions, tastes, feelings, small talk and questions about how the world works.
-memory: the number of the one memory that answers it, in any wording, or 0 if none does.
+memory: the number of the one memory that answers it, in any wording, or 0 if none does. \"They came to the farm because of the well\" answers who came after the farm, and also why.
 answer: a few words with the answer, taken from that memory, or empty.";
 
 pub enum Own {
@@ -281,11 +282,12 @@ pub fn own(model: &dyn Model, question: &str, context: &str, memories: &[(String
     if v["asks_for"] != "her_life" {
         return Ok(if n == 0 || n > memories.len() { Own::Other } else { Own::Near(n - 1) });
     }
-    if n == 0 || n > memories.len() || answer.is_empty() {
+    if n == 0 || n > memories.len() {
         return Ok(Own::Blank);
     }
     let there = stems(&memories[n - 1].0);
-    if stems(&answer).iter().any(|w| there.contains(w)) { Ok(Own::Yes(n - 1, answer)) } else { Ok(Own::Blank) }
+    // An answer in other words than the memory's may be made up. The memory itself isn't.
+    if stems(&answer).iter().any(|w| there.contains(w)) { Ok(Own::Yes(n - 1, answer)) } else { Ok(Own::Near(n - 1)) }
 }
 
 /// Does memory really answer this question? The model points at notes, and the code
@@ -324,9 +326,36 @@ pub fn check(model: &dyn Model, question: &str, context: &str, notes: &[Remember
     }
     // It pointed at the right note and then repeated the question. The note has the answer.
     if fresh.is_empty() || answer.ends_with('?') {
-        return Ok(Knowing::Yes(notes[n - 1].text.clone()));
+        static PAST: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?i)\b(original\w*|before|used to|first|previous\w*|earlier|formerly|old|at first)\b").unwrap());
+        let m = &notes[n - 1];
+        let old = m.before.first().filter(|_| PAST.is_match(question));
+        return Ok(Knowing::Yes(to_them(old.map_or(&m.text, |(t, _)| t))));
     }
-    Ok(Knowing::Yes(answer))
+    Ok(Knowing::Yes(to_them(&answer)))
+}
+
+/// "The user's cat is Miso" as she would say it to their face.
+pub fn to_them(note: &str) -> String {
+    static VERB: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bthe user (\w+)").unwrap());
+    let s = VERB.replace_all(note, |c: &regex::Captures| {
+        let v = &c[1];
+        let you = match v {
+            "is" => "are".into(),
+            "was" => "were".into(),
+            "has" => "have".into(),
+            "does" => "do".into(),
+            "goes" => "go".into(),
+            v if v.len() > 4 && v.ends_with("ies") => format!("{}y", &v[..v.len() - 3]),
+            v if ["shes", "ches", "sses", "xes"].iter().any(|e| v.ends_with(e)) => v[..v.len() - 2].into(),
+            v if v.len() > 3 && v.ends_with('s') && !v.ends_with("ss") => v[..v.len() - 1].into(),
+            v => v.to_string(),
+        };
+        format!("you {you}")
+    });
+    let s = s.replace("The user's", "Your").replace("the user's", "your").replace(" their ", " your ");
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
 }
 
 /// One memory, as she'd note it to herself.
@@ -357,6 +386,14 @@ pub fn ago(at: i64, now: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_turn_into_talk() {
+        assert_eq!(to_them("The user's anatomy exam is on 14 January."), "Your anatomy exam is on 14 January.");
+        assert_eq!(to_them("The user studies law with their sister."), "You study law with your sister.");
+        assert_eq!(to_them("The user has a cat."), "You have a cat.");
+        assert_eq!(to_them("two sugars"), "Two sugars");
+    }
 
     #[test]
     fn worked_answers_are_read_and_compared() {

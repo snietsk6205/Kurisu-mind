@@ -691,9 +691,9 @@ fn critique(rep: &mut Report) -> Result<()> {
     println!("  KURISU: {r}");
     her.kill();
     let square = has(&r, "(a + b)^2|a^2|square|2ab");
-    let share = has(&r, "0.25|25%|25 percent|25 per cent");
+    let share = has(&r, "0.25|25%|25 percent|25 per cent|twenty-five");
     let cause = has(&r, "cause|chose|choice|control|random");
-    let unfair = has(&r, "35%|14 of 40");
+    let unfair = has(&r, "35%|14 of 40|thirty-five|fourteen");
     rep.add(
         "finds the planted faults and only those",
         square && share && cause && !unfair,

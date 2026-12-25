@@ -41,7 +41,11 @@ pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
         () if m.embarrassment > 0.35 => "動揺して、照れながら、少し上ずった声で。",
         () if m.irritation > 0.4 || matches!(kind, Some(Kind::Nickname | Kind::Insult)) => "いらだって、語気を強く、早口で。",
         () if m.hurt > 0.35 => "傷ついて、声を抑えて、低く。",
-        () if m.curiosity > 0.6 => "興味を引かれて、生き生きと、少し早口で。",
+        () if matches!(kind, Some(Kind::Thanks | Kind::Compliment)) => "照れを隠して、そっけなく。",
+        // Curiosity shows when there's something to be curious about.
+        () if m.curiosity > 0.6 && matches!(kind, Some(Kind::Science | Kind::Argument | Kind::Maths | Kind::Joke | Kind::Tells)) => {
+            "興味を引かれて、生き生きと。"
+        }
         () if m.valence > 0.45 => "少し楽しそうに、軽い調子で。",
         () => "落ち着いて、淡々と。",
     }
@@ -100,13 +104,15 @@ fn sayable(s: &str, english: &str) -> bool {
 }
 
 /// None if the model can't produce a line worth saying. Then only the subtitle is shown.
-pub fn spoken(model: &dyn Model, english: &str, m: Manner) -> Result<Option<String>> {
+pub fn spoken(model: &dyn Model, english: &str, answering: &str, m: Manner) -> Result<Option<String>> {
     let mut messages = vec![Msg::system(GUIDE)];
     for (k, en, ja) in SAMPLES {
         messages.push(Msg::user(format!("({}) {en}", label(k))));
         messages.push(Msg::her(ja));
     }
-    messages.push(Msg::user(format!("({}) {english}", label(m))));
+    // "You'll get it" is a licence after a failed test and an idea after a lecture.
+    let to = if answering.is_empty() { String::new() } else { format!("; they had just said \"{answering}\"") };
+    messages.push(Msg::user(format!("({}{to}) {english}", label(m))));
     for t in [0.2, 0.7] {
         let ask = Ask { messages: messages.clone(), temperature: t, max_tokens: 300, schema: None, lane: Lane::Other };
         let raw = model.chat(&ask, &mut |_| true)?;

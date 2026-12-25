@@ -419,6 +419,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
             out.push(format!("give only the checked answer and leave out {}", strays.join(", ")));
         }
     }
+    if reply.to_lowercase().contains("the user") {
+        out.push("they're \"you\", not \"the user\"".into());
+    }
     if d.unknown && !ADMITS.is_match(reply) {
         out.push("say plainly that they never told you".into());
     }
@@ -428,7 +431,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
         let asked = crate::recall::stems(&d.heard);
         let key: Vec<_> = want.iter().filter(|w| !asked.contains(*w)).collect();
         let got = crate::recall::stems(reply);
-        if !key.is_empty() && !key.iter().any(|w| got.contains(*w)) {
+        // "Neuroscience" is as good as "neuroscientist".
+        let alike = |a: &str, b: &str| a == b || a.chars().zip(b.chars()).take_while(|(x, y)| x == y).count() >= 6;
+        if !key.is_empty() && !key.iter().any(|w| got.iter().any(|g| alike(w, g))) {
             out.push(format!("actually give the answer: {a}"));
         }
     }

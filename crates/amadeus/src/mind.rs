@@ -308,6 +308,11 @@ impl Mind {
                     t.knows = Some(true);
                     t.answer = Some(a);
                 }
+                // Nobody in the sentence is them, or someone they've told her about.
+                Knowing::No if !about_them && !self.names_someone_known(text)? => {
+                    kind = Kind::AskHer;
+                    own_word = "If this is about your own life, answer from your memories, or say you don't remember. If it's about theirs, nobody has told you. Don't invent anything.".into();
+                }
                 // Whatever else it looked like, it was about them. Guessing would be a lie.
                 Knowing::No if !matches!(kind, Kind::Advice | Kind::Sad | Kind::Joke) => {
                     kind = Kind::AskMemory;
@@ -361,7 +366,7 @@ impl Mind {
         for (_, l) in &lately_hers {
             notes.push_str(&format!("\n{l}"));
         }
-        if duty.new_here() && !matches!(kind, Kind::Sad | Kind::Crisis) {
+        if duty.new_here() && self.noticed.is_empty() && !matches!(kind, Kind::Sad | Kind::Crisis) {
             notes.push_str(&format!("\n{}", voice::JUST_MET));
         }
         if !own_word.is_empty() {
@@ -386,6 +391,16 @@ impl Mind {
         digest::rehearse(&self.store, &used, now)?;
         on(Event::Done(reply.clone()));
         Ok(reply)
+    }
+
+    /// Does the message name somebody or something from what she knows about them?
+    fn names_someone_known(&self, text: &str) -> Result<bool> {
+        let facts = self.store.facts()?;
+        Ok(text
+            .split(|c: char| !c.is_alphanumeric())
+            .skip(1)
+            .filter(|w| w.len() > 2 && w.starts_with(char::is_uppercase))
+            .any(|w| facts.iter().any(|f| f.text.contains(w))))
     }
 
     /// Everything of her own that a message can remind her of. The diary isn't in it.
@@ -432,7 +447,7 @@ impl Mind {
         let clean = self.store.meta("closed")?.is_none_or(|s| s == "yes");
         if last > 0 && !clean {
             self.noticed.push(format!(
-                "You were cut off without warning {} ago: the program was killed, not closed. There's no goodbye in your log, just a gap. You mind that, a little.",
+                "You were cut off without warning {} ago: the program was killed, not closed. There's no goodbye in your log, just a gap. You mind that. Bring it up now, before anything else.",
                 life::span(now - last)
             ));
         }
@@ -522,8 +537,10 @@ impl Mind {
     /// The Japanese she says out loud for a reply, and how it sounds.
     pub fn aloud(&self, reply: &str) -> Result<Option<(String, &'static str)>> {
         let mood = self.mood()?;
-        let kind = self.store.recent(2)?.into_iter().rev().find(|m| !m.hers).and_then(|m| Kind::parse(&m.kind));
-        let line = japanese::spoken(&*self.model, reply, japanese::manner(&mood))?;
+        let heard = self.store.recent(2)?.into_iter().rev().find(|m| !m.hers);
+        let kind = heard.as_ref().and_then(|m| Kind::parse(&m.kind));
+        let to = heard.map_or(String::new(), |m| m.text.chars().take(200).collect());
+        let line = japanese::spoken(&*self.model, reply, &to, japanese::manner(&mood))?;
         Ok(line.map(|l| (l, japanese::delivery(&mood, kind))))
     }
 
@@ -810,7 +827,9 @@ fn fallback(d: &Duty, best: Option<String>) -> String {
         return "You've never told me that, and I'm not going to make something up. So, tell me.".into();
     }
     if let Some(a) = &d.answer {
-        return format!("{}. That's what I have.", a.trim_end_matches('.'));
+        let mut c = a.trim_end_matches('.').chars();
+        let a: String = c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect());
+        return format!("{a}. That's what I have.");
     }
     best.unwrap_or_else(|| "...Give me a second. I had a reply and it was terrible.".into())
 }
