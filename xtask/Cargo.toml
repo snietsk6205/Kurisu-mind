@@ -6,6 +6,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+regex = "1"
 amadeus = { path = "../crates/amadeus" }
 anyhow = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }

@@ -79,6 +79,18 @@ fn watch() -> Result<Option<(String, String)>> {
     bail!("the app stayed busy for 15 minutes")
 }
 
+/// Wait for something to show up on the screen. Returns the last look either way.
+fn until(seconds: u64, seen: impl Fn(&str) -> bool) -> Result<String> {
+    let began = Instant::now();
+    loop {
+        std::thread::sleep(Duration::from_millis(150));
+        let s = look()?;
+        if seen(&s) || began.elapsed() > Duration::from_secs(seconds) {
+            return Ok(s);
+        }
+    }
+}
+
 struct Sound(Vec<String>);
 
 impl Sound {
@@ -231,20 +243,24 @@ pub fn screen(rep: &mut Report) -> Result<()> {
         ring = look()?;
     }
     show("she calls", &ring);
+    let before = hers(&ring);
     key(&["Enter"])?;
-    std::thread::sleep(Duration::from_secs(1));
+    until(900, |s| !hers(s).is_empty() && hers(s) != before)?;
     watch()?;
     let said = hers(&look()?);
     println!("  she says: {said}");
     write("/notebook")?;
-    std::thread::sleep(Duration::from_secs(3));
-    show("her notebook", &look()?);
+    // Every page is dated, and starts with the question it's about.
+    let dated = regex::Regex::new(r"\d{1,2} [A-Z][a-z]+ 20\d\d, \w+")?;
+    let book = until(60, |s| dated.is_match(s))?;
+    show("her notebook", &book);
     close()?;
     rep.add(
         "calls, with a notification",
-        o.success() && note.contains("calling") && ring.contains("incoming call") && said.len() > 10,
+        o.success() && note.contains("calling") && ring.contains("incoming call") && said.len() > 10 && said != before,
         String::new(),
     );
+    rep.add("shows her notebook", dated.is_match(&book), String::new());
     Ok(())
 }
 
