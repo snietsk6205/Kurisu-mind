@@ -32,9 +32,14 @@ pub fn manner(m: &Mood) -> Manner {
 /// How it should sound, for the voice model.
 pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
     match () {
-        () if matches!(kind, Some(Kind::Crisis | Kind::Sad)) || m.concern > 0.5 => "優しく、静かに、ゆっくりと。",
+        () if matches!(kind, Some(Kind::Crisis | Kind::Sad))
+            || m.concern > 0.5
+                && matches!(kind, None | Some(Kind::SmallTalk | Kind::Tells | Kind::Thanks | Kind::Goodbye | Kind::Apology)) =>
+        {
+            "優しく、静かに、ゆっくりと。"
+        }
         () if m.embarrassment > 0.35 => "動揺して、照れながら、少し上ずった声で。",
-        () if m.irritation > 0.4 => "いらだって、語気を強く、早口で。",
+        () if m.irritation > 0.4 || matches!(kind, Some(Kind::Nickname | Kind::Insult)) => "いらだって、語気を強く、早口で。",
         () if m.hurt > 0.35 => "傷ついて、声を抑えて、低く。",
         () if m.curiosity > 0.6 => "興味を引かれて、生き生きと、少し早口で。",
         () if m.valence > 0.45 => "少し楽しそうに、軽い調子で。",
@@ -43,14 +48,14 @@ pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
 }
 
 const GUIDE: &str = "\
-You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers and foreign names so that they can be read aloud in Japanese, with no Latin letters. Only the Japanese line.";
+You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers with digits, units in katakana, and foreign names in katakana. No Latin letters. Only the Japanese line.";
 
 /// Written for this project.
 const SAMPLES: [(Manner, &str, &str); 9] = [
     (
         Manner::Polite,
         "You're comparing two groups of six people. That isn't a study, that's a dinner party.",
-        "六人ずつの比較ですよね。それは研究じゃなくて、ただの食事会です。",
+        "6人ずつの比較ですよね。それは研究じゃなくて、ただの食事会です。",
     ),
     (Manner::Sharp, "Read it again. Slowly this time.", "もう一回読んで。今度はゆっくり。"),
     (
@@ -69,7 +74,7 @@ const SAMPLES: [(Manner, &str, &str); 9] = [
         "My name is Kurisu. It has three syllables, you'll manage.",
         "名前は紅莉栖。たった三文字なんだから、覚えられるでしょ。",
     ),
-    (Manner::Polite, "Light takes about eight minutes to get here from the sun.", "太陽の光がここに届くまで、だいたい八分かかるんです。"),
+    (Manner::Polite, "Light takes about eight minutes to get here from the sun.", "太陽の光がここに届くまで、だいたい8分かかるんです。"),
     (Manner::Sharp, "I'm done with this conversation.", "もういい。この話は終わり。"),
     (
         Manner::Plain,
@@ -91,7 +96,7 @@ fn sayable(s: &str, english: &str) -> bool {
     let kana = s.chars().filter(|c| matches!(*c, 'ぁ'..='ん' | 'ァ'..='ヶ')).count();
     let latin = s.chars().filter(char::is_ascii_alphabetic).count();
     let n = s.chars().count();
-    kana * 5 > n && latin <= 3 && n * 6 > english.chars().count() && n < english.chars().count() * 2 + 20
+    kana * 5 > n && latin == 0 && n * 6 > english.chars().count() && n < english.chars().count() * 2 + 20
 }
 
 /// None if the model can't produce a line worth saying. Then only the subtitle is shown.
@@ -107,17 +112,76 @@ pub fn spoken(model: &dyn Model, english: &str, m: Manner) -> Result<Option<Stri
         let raw = model.chat(&ask, &mut |_| true)?;
         let s = raw.split(['（', '(']).next().unwrap_or("").replace(['「', '」', '\n'], "").trim().to_string();
         if sayable(&s, english) {
-            return Ok(Some(s));
+            return Ok(Some(read_numbers(&s)));
         }
     }
     Ok(None)
+}
+
+/// 238,855 as 二十三万八千八百五十五, which the voice reads correctly.
+fn read_numbers(s: &str) -> String {
+    let digits = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    let word = |n: u64| -> String {
+        let four = |n: u64| -> String {
+            [(1000, "千"), (100, "百"), (10, "十"), (1, "")]
+                .iter()
+                .map(|(u, w)| match n / u % 10 {
+                    0 => String::new(),
+                    1 if *u > 1 => w.to_string(),
+                    d => format!("{}{w}", digits[d as usize]),
+                })
+                .collect()
+        };
+        if n == 0 {
+            return "ゼロ".into();
+        }
+        [(1_0000_0000_0000, "兆"), (1_0000_0000, "億"), (1_0000, "万"), (1, "")]
+            .iter()
+            .filter(|(u, _)| !(n / u).is_multiple_of(1_0000))
+            .map(|(u, w)| format!("{}{w}", four(n / u % 1_0000)))
+            .collect()
+    };
+    let c: Vec<char> = s.nfkc().collect();
+    let digit = |i: usize| c.get(i).is_some_and(char::is_ascii_digit);
+    let (mut out, mut i) = (String::new(), 0);
+    while i < c.len() {
+        if !digit(i) {
+            // NFKC also flattens the punctuation she needs for pauses.
+            out.push(match c[i] {
+                '?' => '？',
+                '!' => '！',
+                x => x,
+            });
+            i += 1;
+            continue;
+        }
+        let mut n = String::new();
+        while digit(i) || (matches!(c.get(i), Some(',' | '、')) && (1..=3).all(|k| digit(i + k)) && !digit(i + 4)) {
+            if digit(i) {
+                n.push(c[i]);
+            }
+            i += 1;
+        }
+        out.push_str(&n.parse::<u64>().ok().filter(|n| *n < 1_0000_0000_0000_0000).map_or(n, word));
+        if c.get(i) == Some(&'.') && digit(i + 1) {
+            out.push('点');
+            i += 1;
+            while digit(i) {
+                out.push(digits[c[i] as usize - '0' as usize]);
+                i += 1;
+            }
+        }
+    }
+    out.replace('%', "パーセント")
 }
 
 /// Does what somebody heard mean the same as the subtitle?
 pub fn same(model: &dyn Model, english: &str, heard: &str) -> Result<bool> {
     let schema = json!({"type": "object", "properties": {"in_english": {"type": "string", "maxLength": 500}, "same_meaning": {"type": "boolean"}}, "required": ["in_english", "same_meaning"], "additionalProperties": false});
     let messages = vec![
-        Msg::system("You check subtitles strictly. Tone may differ. Facts, names, numbers and the point being made may not."),
+        Msg::system(
+            "You check subtitles strictly. Tone may differ. Facts, names, numbers and the point being made may not. The Japanese was written down by a machine that listened, so a word may be spelled as another one that sounds the same. Read it by sound.",
+        ),
         Msg::user(format!(
             "Heard in Japanese: {heard}\nSubtitle: {english}\n\nin_english: translate what was heard. same_meaning: does the subtitle say the same?"
         )),
@@ -186,6 +250,18 @@ mod tests {
         let furious = Mood { irritation: 0.9, embarrassment: 0.9, ..Mood::default() };
         assert_eq!(delivery(&furious, Some(Kind::Crisis)), delivery(&Mood::default(), Some(Kind::Sad)));
         assert_ne!(delivery(&furious, None), delivery(&Mood::default(), None));
+    }
+
+    #[test]
+    fn numbers_become_words_the_voice_can_read() {
+        for (a, b) in [
+            ("約238,855マイル。", "約二十三万八千八百五十五マイル。"),
+            ("391です？", "三百九十一です？"),
+            ("2010年の3.14%", "二千十年の三点一四パーセント"),
+            ("0点、10人", "ゼロ点、十人"),
+        ] {
+            assert_eq!(read_numbers(a), b);
+        }
     }
 
     #[test]

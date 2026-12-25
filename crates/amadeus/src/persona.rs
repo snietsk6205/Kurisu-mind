@@ -72,6 +72,19 @@ pub fn leak(line: Line, sentence: &str, told: &str) -> Option<String> {
     LATER[line as usize].find_iter(sentence).map(|m| m.as_str().to_string()).find(|m| !known(m))
 }
 
+/// A name from outside her world line that they've just used, if nobody explained it before.
+/// Ordinary words that also matter in the story, like "microwave", don't count.
+pub fn unheard(line: Line, heard: &str, earlier: &str) -> Option<String> {
+    static NAMES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)^(steins|stratfor|kagari|world war|okabe|rintar|hououin|kyou?ma|mayuri|mayushii|hashida|daru$|suzuha|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|d-?mail|time leap|world ?line|reading steiner)").unwrap()
+    });
+    let earlier = earlier.to_lowercase();
+    LATER[line as usize]
+        .find_iter(heard)
+        .map(|m| m.as_str().to_string())
+        .find(|m| NAMES.is_match(m) && !earlier.contains(&m.to_lowercase()))
+}
+
 /// `- memory` is something she'd say, `! memory` is something she'd rather hide.
 fn entry(l: &'static str) -> Option<(bool, &'static str)> {
     match l.trim().split_at_checked(2)? {
@@ -129,6 +142,15 @@ mod tests {
                 assert_eq!(leak(l, t, ""), None, "{t}");
             }
         }
+    }
+
+    #[test]
+    fn names_from_later_mean_nothing_to_her_the_first_time() {
+        assert_eq!(unheard(Line::Amadeus, "What's a D-mail?", ""), Some("D-mail".into()));
+        assert_eq!(unheard(Line::Amadeus, "so okabe is loud?", "Okabe runs a lab"), None);
+        assert_eq!(unheard(Line::Amadeus, "my microwave broke", ""), None);
+        assert_eq!(unheard(Line::Lab, "Who's Okabe?", ""), None);
+        assert!(unheard(Line::Lab, "What happened in World War 3?", "").is_some());
     }
 
     #[test]

@@ -156,7 +156,8 @@ pub fn associate(own: &[SelfMemory], heard: &str, before: &str, n: usize) -> Vec
     };
     let now = cue(heard);
     let earlier = if before.is_empty() { vec![0.0; own.len()] } else { cue(before) };
-    let mut order: Vec<(f64, usize)> = (0..own.len()).map(|i| (now[i].max(0.6 * earlier[i]), i)).filter(|x| x.0 >= 0.3).collect();
+    let mut order: Vec<(f64, usize)> =
+        (0..own.len()).map(|i| (now[i].max(0.6 * earlier[i]), i)).filter(|x| x.0 >= if n > 6 { 0.12 } else { 0.3 }).collect();
     order.sort_by(|a, b| b.0.total_cmp(&a.0));
     order.truncate(n);
     if let Some(&(_, top)) = order.first() {

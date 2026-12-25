@@ -233,15 +233,57 @@ fn settle(reflex: Option<Kind>, read: Kind) -> Kind {
 }
 
 const CHECK: &str = "\
-You check notes about a person. You only report what a note states. You never guess, and a note on a related subject is not an answer. Fill in the JSON:
+You check notes about a person. You only report what a note tells you. You never guess, and a note on a related subject is not an answer. Fill in the JSON:
 asked_for: the exact piece of information they want.
-note: the number of the one note that states it, in any wording, or 0 if none does.
-note_states_it: true only if that note really contains the information. A note about a cat does not answer a question about a dog. A note that someone has a sister does not give her age.
+note: the number of the one note that gives it, or 0 if none does. The note will use other words than the question. \"He grew up in Porto\" answers where he comes from, \"she hopes to become a vet\" answers what job she wants, \"he is in his last year of law\" answers what he studies, \"she is learning the harp\" answers what she plays.
+note_states_it: true only if anyone reading that note would know the answer. A note about a cat does not answer a question about a dog. A note that someone has a sister does not give her age.
 answer: the information, using the note's own words. If they ask about the past or how something used to be, use the note's \"before\" part. Empty if no note states it.";
 
 pub enum Knowing {
     Yes(String),
     No,
+}
+
+const OWN: &str = "\
+You look through Makise Kurisu's memories for her. You never guess. Someone has written to her. Fill in the JSON:
+asks_for: \"her_life\" if they ask for a fact about her, her work, or people, places and events in her life. \"other\" for opinions, tastes, feelings, small talk and questions about how the world works.
+memory: the number of the one memory that answers it, in any wording, or 0 if none does.
+answer: a few words with the answer, taken from that memory, or empty.";
+
+pub enum Own {
+    /// Which memory it was, and what it says about this.
+    Yes(usize, String),
+    /// A fact about her life that she has no memory of.
+    Blank,
+    Other,
+}
+
+/// The same check for questions about herself. Otherwise the language model makes up a
+/// birthday for her on the spot.
+pub fn own(model: &dyn Model, question: &str, context: &str, memories: &[(String, bool)]) -> Result<Own> {
+    let list = memories.iter().enumerate().map(|(i, m)| format!("{}. {}", i + 1, m.0)).collect::<Vec<_>>().join("\n");
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "asks_for": {"type": "string", "enum": ["her_life", "other"]},
+            "memory": {"type": "integer", "minimum": 0, "maximum": memories.len()},
+            "answer": {"type": "string", "maxLength": 160}
+        },
+        "required": ["asks_for", "memory", "answer"],
+        "additionalProperties": false
+    });
+    let messages = vec![Msg::system(OWN), Msg::user(format!("Her memories:\n{list}\n\n{context}They write: \"{question}\""))];
+    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 140, schema: Some(schema), lane: Lane::Other })?;
+    let n = v["memory"].as_u64().unwrap_or(0) as usize;
+    let answer = v["answer"].as_str().unwrap_or("").trim().to_string();
+    if v["asks_for"] != "her_life" {
+        return Ok(Own::Other);
+    }
+    if n == 0 || n > memories.len() || answer.is_empty() {
+        return Ok(Own::Blank);
+    }
+    let there = stems(&memories[n - 1].0);
+    if stems(&answer).iter().any(|w| there.contains(w)) { Ok(Own::Yes(n - 1, answer)) } else { Ok(Own::Blank) }
 }
 
 /// Does memory really answer this question? The model points at notes, and the code

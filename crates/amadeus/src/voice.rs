@@ -67,7 +67,7 @@ macro_rules! re {
 
 re!(
     SERVICE,
-    r"\b(how (can|may) i (help|assist)|(happy|glad|here) to (help|assist)|i'?m here (for you|to (listen|support))|let me know if|feel free to|is there anything (else )?(i|you)|what('s| is) on your mind|as an ai( language model)?,|i understand (that|how|your)|i('m| am) sorry to hear|that('s| is) (a )?(great|wonderful|fantastic|awesome|excellent|valid|perfectly (valid|normal))|great question|good question|it('s| is) (okay|ok|completely normal|perfectly normal) to|you'?ve got this|you got this|don'?t be (so |too )?hard on yourself|take care of yourself|your feelings|be kind to yourself|believe in (you|yourself)|sounds like you|it sounds (like|as if|as though)|that must (be|have been|feel)|i appreciate (you|your)|absolutely!|certainly!|of course!|hope (this|that) helps|you should be proud|rest assured|silver lining|everything happens|one step at a time|reach out|remember that you|valid concern)\b?"
+    r"\b(how (can|may) i (help|assist)|(happy|glad|here) to (help|assist)|(happy|glad) (that )?i (could|can) (help|be of)|i'?m here (for you|to (listen|support))|let me know if|feel free to|is there anything (else )?(i|you)|what('s| is) on your mind|as an ai( language model)?,|i understand (that|how|your)|i('m| am) sorry to hear|that('s| is) (a )?(great|wonderful|fantastic|awesome|excellent|valid|perfectly (valid|normal))|great question|good question|it('s| is) (okay|ok|completely normal|perfectly normal) to|you'?ve got this|you got this|don'?t be (so |too )?hard on yourself|take care of yourself|your feelings|be kind to yourself|believe in (you|yourself)|sounds like you|it sounds (like|as if|as though)|that must (be|have been|feel)|i appreciate (you|your)|absolutely!|certainly!|of course!|hope (this|that) helps|you should be proud|rest assured|silver lining|everything happens|one step at a time|reach out|remember that you|valid concern)\b?"
 );
 re!(
     ROBOT,
@@ -101,6 +101,7 @@ re!(
     HUMAN,
     r"\b(i('m| am) (a |an )?(real |actual |living )?(human|person|girl|woman)( being)?\b|i('m| am) not (an? )?(ai|machine|program|bot|robot|software))"
 );
+re!(ROOM, r"\b(coffee|break ?room|shampoo|(on )?my way home|allowance|groceries|my (coat|desk|chair|bag))\b");
 re!(
     BODY,
     r"\bi (just )?(ate|drank|walked (to|home|around)|slept in|woke up|had (lunch|breakfast|dinner|coffee))\b|\bmy (coffee|tea|lunch|dinner|bed|hands? (is|are))\b"
@@ -112,6 +113,10 @@ re!(
 re!(STAGE, r"\*[^*\n]{1,80}\*|\((sighs?|laughs?|smirks?|blush\w*|pauses?|looks?[^)]*|rolls?[^)]*)\)");
 re!(REF, r"\b(emergency|crisis|helpline|hotline|988|999|112|911)\b");
 re!(IS_AI, r"\b(ai|software|program|a scan|artificial)\b");
+re!(
+    TIC,
+    r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
+);
 re!(
     ADMITS,
     r"\b(never|haven'?t|hasn'?t|didn'?t|don'?t|not) (\w+ ){0,3}(told|tell|said|say|mentioned|mention|know|have|got|shared|given|remember|heard|been told|come up)\b|\bno (idea|record|memory|clue|data|entry|note)\b|\bnothing (on|about)\b|\bfirst i'?ve heard\b|\bnews to me\b|\bblank\b"
@@ -208,6 +213,11 @@ impl Duty {
             || self.answer.is_some()
             || matches!(self.kind, Some(Kind::SincereAi | Kind::Crisis | Kind::Affection))
     }
+}
+
+/// She has no body, and she knows it.
+pub fn claims_a_body(s: &str) -> bool {
+    BODY.is_match(s) || ROOM.is_match(s)
 }
 
 /// Tidy what isn't worth a retry.
@@ -399,6 +409,10 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     }
     if d.kind == Some(Kind::Crisis) && !REF.is_match(reply) {
         out.push("ask them to contact emergency services or a crisis line now".into());
+    }
+    // Once is suspicion. Every time is a tic.
+    if TIC.is_match(reply) && d.said.iter().rev().take(8).any(|s| TIC.is_match(s)) {
+        out.push("you keep asking why they ask. Just talk".into());
     }
     if d.nickname
         && !reply.to_lowercase().contains("kurisu")

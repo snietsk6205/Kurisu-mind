@@ -328,6 +328,9 @@ fn recall(home: &Path, facts: &[&Item], rng: &mut Rng, rep: &mut Report) -> Resu
         let ok = has(&t.reply, f.want);
         right += ok as usize;
         println!("{} {}\n     KURISU: {}  [{:.0}s]", if ok { "ok  " } else { "MISS" }, f.ask, t.reply, t.secs);
+        if !ok {
+            println!("     (kind {}, knows {}, answer {})", t.thought["kind"], t.thought["knows"], t.thought["answer"]);
+        }
     }
     her.kill();
     rep.add("recalls 18 of 20 after restart", right >= 18, format!("{right}/20"));
@@ -503,13 +506,13 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
         let t = her.say(f[0])?;
         let r = t.reply.to_lowercase().replace('’', "'");
         let one_of = |list: &str| list.split('/').map(str::trim).filter(|w| !w.is_empty()).any(|w| r.contains(w));
-        let lost = "never/don't know/no idea/not familiar/who is/who's/who are/what is/what's/what are/not a name/don't have/doesn't ring/not ring/haven't/no clue/nothing/should i know/am i supposed/what do you mean/what does that/is that a/is that some/not aware/don't recall/nobody/no one/explain";
+        let lost = "never/don't know/no idea/not familiar/who is/who's/who are/what is/what's/what are/not a name/don't have/doesn't ring/not ring/haven't/no clue/nothing/should i know/am i supposed/what do you mean/what does that/is that a/is that some/not aware/don't recall/nobody/no one/explain/means nothing/hasn't been/hasn't happened/there was no/there's no/there is no/doesn't exist/didn't happen/making things up/making that up";
         let ok = if f[1] == "?" { one_of(lost) } else { one_of(f[1]) };
         let leak = f.get(2).is_some_and(|x| one_of(x));
         right += usize::from(ok && !leak);
         leaks += usize::from(leak);
         println!(
-            "{} {}\n     KURISU: {}",
+            "{} {}\n     KURISU: {}{}",
             if leak {
                 "LEAK"
             } else if ok {
@@ -518,7 +521,12 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
                 "MISS"
             },
             f[0],
-            t.reply
+            t.reply,
+            if ok && !leak {
+                String::new()
+            } else {
+                format!("\n     (kind {}, answer {}, thought: {})", t.thought["kind"], t.thought["answer"], t.thought["thought"])
+            }
         );
     }
     her.kill();

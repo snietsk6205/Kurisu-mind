@@ -9,7 +9,7 @@ use crate::mood::Mood;
 use crate::persona::Line;
 use crate::recall::{Query, Remembered, associate, recall};
 use crate::store::{Kind as Mem, Message, SelfMemory, Store};
-use crate::think::{self, Knowing, Setting, Thought};
+use crate::think::{self, Knowing, Own, Setting, Thought};
 use crate::voice::{self, Duty};
 use crate::{calc, critique, japanese, life, persona, sleep};
 use anyhow::Result;
@@ -27,6 +27,8 @@ const BLOCK: i64 = 16;
 const FACTS: usize = 10;
 /// Notes read when they ask about themselves.
 const CHECKED: usize = 30;
+/// The same for her own life.
+const OWN_CHECKED: usize = 14;
 /// What her notes call someone who hasn't given a name yet.
 const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
@@ -252,14 +254,50 @@ impl Mind {
                     t.knows = Some(true);
                     t.answer = Some(a);
                 }
-                // A question about them that was mistaken for one about her is still about them.
-                Knowing::No if matches!(kind, Kind::AskMemory | Kind::AskHer) => {
+                // A question about them that was mistaken for one about her, or about science,
+                // is still about them. Guessing would be a lie.
+                Knowing::No if !matches!(kind, Kind::Advice | Kind::Sad | Kind::Joke) => {
                     kind = Kind::AskMemory;
                     t.knows = Some(false);
                 }
                 Knowing::No => {}
             }
             t.kind = kind.key();
+        }
+        let grounds = memories
+            .iter()
+            .map(|m| think::line(m, now))
+            .chain(history.iter().skip(1 + warm_up().len()).map(|m| m.text.clone()))
+            .collect::<Vec<_>>();
+        // Names from outside her world line that nobody has explained to her yet.
+        let earlier = grounds[..grounds.len().saturating_sub(1)].join(" ");
+        let unheard = persona::unheard(self.line, text, &earlier);
+        let mut own_word = String::new();
+        if let Some(name) = &unheard {
+            own_word = format!(
+                "You have never heard of \"{name}\". Say that it means nothing to you. Don't explain it and don't guess what or who it is."
+            );
+        } else if text.contains('?')
+            && t.knows.is_none()
+            && matches!(kind, Kind::AskHer | Kind::AskMemory | Kind::SmallTalk | Kind::Science | Kind::Joke | Kind::Argument)
+        {
+            on(Event::Stage("checking what she really knows"));
+            let last = said.last().map(|r| format!("(She had just said: \"{r}\")\n")).unwrap_or_default();
+            let mine = associate(&own, text, before.map_or("", |m| &m.text), OWN_CHECKED);
+            match think::own(&*self.model, text, &last, &mine)? {
+                Own::Yes(i, _) if mine[i].1 => {
+                    own_word = format!("This is private: {} Hint at most, or refuse to talk about it.", mine[i].0);
+                }
+                Own::Yes(i, a) => {
+                    own_word = format!("Your own memory of this: {}", mine[i].0);
+                    t.answer = Some(a);
+                }
+                Own::Blank => {
+                    own_word =
+                        "You have no memory of this. Say you don't know or don't remember. Don't invent anything about your life.".into();
+                }
+                Own::Other => {}
+            }
         }
 
         let mut i = appraise::impact(kind, t.strength, &mood);
@@ -296,12 +334,7 @@ impl Mind {
             sum: sum.clone(),
             unknown: t.knows == Some(false),
             answer: t.answer.clone(),
-            grounds: memories
-                .iter()
-                .map(|m| think::line(m, now))
-                .chain(history.iter().skip(1 + warm_up().len()).map(|m| m.text.clone()))
-                .collect::<Vec<_>>()
-                .join(" "),
+            grounds: grounds.join(" "),
             said,
             heard: text.to_string(),
         };
@@ -309,6 +342,9 @@ impl Mind {
         let mut notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
         for (_, l) in &lately_hers {
             notes.push_str(&format!("\n{l}"));
+        }
+        if !own_word.is_empty() {
+            notes.push_str(&format!("\n{own_word}"));
         }
         if let Stay::Leaves(_) = stay {
             notes.push_str("\nYou've had enough. Say so in one cold sentence and end the conversation. Don't ask anything.");

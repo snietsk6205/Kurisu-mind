@@ -70,13 +70,22 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         Msg::system(NOTES),
         Msg::user(format!("The person is {who}. Notes you already have:\n{list}\n\n{context}On {date}, {who} wrote: \"{}\"", m.text)),
     ];
-    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 500, schema: Some(schema), lane: Lane::Other })?;
+    let told = matches!(m.kind.as_str(), "tells" | "good_news" | "sad") && m.text.split_whitespace().count() >= 4;
+    let mut v = Value::Null;
+    for temperature in [0.0, 0.6] {
+        let ask = Ask { messages: messages.clone(), temperature, max_tokens: 500, schema: Some(schema.clone()), lane: Lane::Other };
+        v = ask_json(model, &ask)?;
+        // Something was told and nothing noted. Look again.
+        if !told || v["facts"].as_array().is_some_and(|f| !f.is_empty()) {
+            break;
+        }
+    }
 
     let mut add: Vec<(Fact, Option<i64>)> = Vec::new();
     let mut again = Vec::new();
     let mut learned = Vec::new();
     for f in v["facts"].as_array().unwrap_or(&vec![]) {
-        let text = plain(f["fact"].as_str().unwrap_or(""));
+        let text = plain(f["fact"].as_str().unwrap_or(""), &date);
         if !grounded(&text, &m.text, before.unwrap_or(""), who, &date) || add.iter().any(|(a, _)| a.text == text) {
             continue;
         }
@@ -111,6 +120,21 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         };
         add.push((fact, replaces));
     }
+    // Better their own words than nothing at all.
+    if told && add.is_empty() && again.is_empty() {
+        let text = format!("\"{}\" (their own words)", m.text.trim());
+        learned.push(Learned { text: text.clone(), instead_of: None });
+        let fact = Fact {
+            vec: embed(&m.text),
+            text,
+            quote: m.text.clone(),
+            learned: m.at,
+            importance: 0.4,
+            emotion: m.impact.strength(),
+            ..Fact::default()
+        };
+        add.push((fact, None));
+    }
     store.learn(m.id, &add, &again, now)?;
     Ok(learned)
 }
@@ -121,7 +145,7 @@ fn topic(f: &Value) -> String {
 
 /// "On 25 December 2026, the user stated they live in Lyon." With that in front, every note
 /// looks like every other one, and searching them stops working.
-fn plain(fact: &str) -> String {
+fn plain(fact: &str, today: &str) -> String {
     static WRAP: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^(On \d{1,2} \w+ \d{4}, )?([\w' ]{1,40}? (stated|said|says|mentioned|wrote|reported|noted)( that)? )").unwrap()
     });
@@ -130,6 +154,13 @@ fn plain(fact: &str) -> String {
     let fact = fact.trim();
     let bare = WRAP.replace(fact, "");
     let bare = DATED.replace(&bare, "$1 $2");
+    // "... is learning the harp on 25 December 2026": the date it was written, not a fact.
+    let bare = bare.trim_end_matches('.');
+    let bare = match bare.strip_suffix(today).filter(|_| !today.is_empty()).and_then(|b| b.strip_suffix(" on ")) {
+        Some(b) if !b.contains(" died") && !b.contains(" born") => format!("{b}."),
+        _ if bare.is_empty() => String::new(),
+        _ => format!("{bare}."),
+    };
     let mut c = bare.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
@@ -206,8 +237,10 @@ mod tests {
             ("On 3 May 2027, Sam has an exam.", "On 3 May 2027, Sam has an exam."),
             ("The user's cat is called Miso.", "The user's cat is called Miso."),
         ] {
-            assert_eq!(plain(a), b);
+            assert_eq!(plain(a, ""), b);
         }
+        assert_eq!(plain("The user is learning the harp on 25 December 2026.", "25 December 2026"), "The user is learning the harp.");
+        assert_eq!(plain("Sam's exam is on 3 May 2027.", "25 December 2026"), "Sam's exam is on 3 May 2027.");
     }
 
     #[test]

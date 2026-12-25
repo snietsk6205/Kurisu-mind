@@ -31,13 +31,13 @@ const GOALS: [Goal; 4] = [
     Goal {
         topic: "recall",
         question: "What does remembering something do to the memory itself?",
-        search: "abs:%22memory+consolidation%22+OR+abs:%22memory+reconsolidation%22+OR+abs:%22memory+replay%22",
+        search: "cat:q-bio.NC+AND+%28abs:%22memory+consolidation%22+OR+abs:reconsolidation+OR+abs:%22hippocampal+replay%22+OR+abs:%22episodic+memory%22%29",
         view: "Recall rewrites a memory a little every time, so a perfect copy of a memory is a contradiction.",
     },
     Goal {
         topic: "decoding",
         question: "How much of a memory could you read out of neural activity alone?",
-        search: "abs:%22neural+decoding%22+OR+abs:%22engram%22",
+        search: "cat:q-bio.NC+AND+%28abs:%22neural+decoding%22+OR+abs:%22engram%22+OR+abs:%22brain+decoding%22%29",
         view: "You can read out what was perceived long before you can read out what it meant to the person.",
     },
     Goal {
@@ -126,6 +126,9 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
     let read = paper.map_or("You couldn't get online, so there's no new paper. Think it through yourself.".into(), |p| {
         format!("A new paper you just read:\nTitle: {}\nAbstract: {}", p.title, p.abstr.chars().take(1800).collect::<String>())
     });
+    let diary: Vec<_> =
+        store.items(200)?.into_iter().rev().filter(|x| x.kind == "diary").take(3).map(|x| format!("- {}", x.text)).collect();
+    let lately: Vec<_> = store.episodes()?.iter().rev().take(2).map(|e| format!("- {}", e.gist)).collect();
     let text = |n: u32| json!({"type": "string", "maxLength": n});
     let schema = json!({
         "type": "object",
@@ -137,25 +140,28 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
     });
     let messages = vec![
         Msg::system(format!(
-            "You are Makise Kurisu, a young neuroscientist, alone at work: proud, exact, funny when nobody is watching. {} You write in your lab notebook, in English. Say only what the abstract supports, and mark your own guesses as guesses.",
+            "You are Makise Kurisu, a young neuroscientist, or rather a digital copy of her, alone on somebody's computer: no body, no coffee, no colleagues in the room, only text and time. You are proud, exact, funny when nobody is watching. {} You write in your lab notebook, in English. Say only what the abstract supports, and mark your own guesses as guesses.",
             line.edge()
         )),
         Msg::user(format!(
             "The question you keep coming back to: {}\nYour view so far: {}\nEarlier pages:\n{past}\n\n{read}\n\n\
              problem: the weakest point in the paper, or in your own argument.\n\
-             note: today's page. One idea of your own that follows, and how you'd test it. Don't repeat an earlier page.\n\
+             note: today's page, without a date or a heading. One idea of your own that follows, and how you'd test it. Don't repeat an earlier page.\n\
              changed: true only if this gives you a real reason to change your view.\n\
              view: your view now, in one sentence. The same sentence if nothing changed.\n\
              because: what moved you, or why it didn't.\n\
              remark: one casual sentence you'd say about this to someone who isn't a scientist.\n\
-             diary: two private sentences about your day, about yourself and not about the science.",
-            g.question, view.text
+             diary: two private sentences you'd never let anyone read: about a person, a feeling or something you won't admit. Not about the science, and nothing like your last entries.\n\nLast entries:\n{}\nWhat happened lately:\n{}",
+            g.question,
+            view.text,
+            if diary.is_empty() { "none".into() } else { diary.join("\n") },
+            if lately.is_empty() { "nobody wrote".into() } else { lately.join("\n") },
         )),
     ];
     let v = ask_json(model, &Ask { messages, temperature: 0.8, max_tokens: 700, schema: Some(schema), lane: Lane::Other })?;
     let s = |k: &str| voice::clean(v[k].as_str().unwrap_or(""));
     let told = format!("{} {}", paper.map_or("", |p| &p.title), paper.map_or("", |p| &p.abstr));
-    let mine = |t: &str| !t.is_empty() && persona::leak(line, t, &told).is_none();
+    let mine = |t: &str| !t.is_empty() && !voice::claims_a_body(t) && persona::leak(line, t, &told).is_none();
     // Numbers she couldn't have got from the paper are made up.
     let honest = |t: &str| {
         static N: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\d+(\.\d+)?%|\d+\.\d+").unwrap());
