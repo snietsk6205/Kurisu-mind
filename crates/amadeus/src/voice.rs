@@ -182,6 +182,8 @@ pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> 
 /// What this reply must do, beyond sounding right.
 #[derive(Debug, Clone, Default)]
 pub struct Duty {
+    /// Which of the two she is, and so what she can't know.
+    pub line: crate::persona::Line,
     pub kind: Option<Kind>,
     pub nickname: bool,
     /// The verified result of a sum.
@@ -323,6 +325,9 @@ pub fn faults(sentence: &str, d: &Duty) -> Vec<String> {
     }
     if HUMAN.is_match(sentence) {
         out.push("you're an AI and must not claim otherwise".into());
+    }
+    if let Some(m) = crate::persona::leak(d.line, sentence, &format!("{} {}", d.heard, d.grounds)) {
+        out.push(format!("\"{m}\": your memories stop before that, so you can't know it"));
     }
     if BODY.is_match(sentence) {
         out.push("you have no body, so you can't have done that".into());

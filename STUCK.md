@@ -44,3 +44,12 @@ She then paraphrases the thought instead of talking. Each of three drafts now se
 
 ## 22. Letting the server choose the cache slot
 With four kinds of prompt and three slots it kept evicting the longest one: 4 minutes a message. Fixed slots per kind: about 1 minute, three drafts included. Ollama has no such control, so llama.cpp is now the default and Ollama the alternative.
+
+## 23. Telling her in the prompt where her memories stop
+Not enough. The language model has read about the story, so the backup version denied knowing Okabe and then joked about a "mad scientist". Every sentence is now checked in code: anything from after her scan is thrown out unless someone in the chat, or her own notes, brought it up first.
+
+## 24. Looking up her own past only for questions about her
+"who's Okabe?" was read as small talk, so the version who lived the lab days had no memory of him. Her past is now recalled by association on every message, before she thinks.
+
+## 25. Compiling llama.cpp with CUDA on Kaggle's CPU machines
+They have no `nvcc`. On the GPU machines CMake can't find the driver library either, until it's given the path of `libcuda.so` by hand.

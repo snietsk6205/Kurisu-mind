@@ -5,13 +5,16 @@
 use crate::embed::embed;
 use crate::store::Store;
 use anyhow::{Result, bail};
+use regex::Regex;
+use std::sync::LazyLock;
 
 /// Which Kurisu this is. Each has her own memory file, and nothing crosses over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Line {
     /// She lived the lab days and knows Okabe.
     Lab,
     /// Her memories stop at the backup, months before Japan.
+    #[default]
     Amadeus,
 }
 
@@ -36,7 +39,9 @@ impl Line {
     pub fn edge(self) -> &'static str {
         match self {
             Line::Lab => "Your memories stop in the middle of August 2010, in Akihabara, before you learned how it ended.",
-            Line::Amadeus => "Your memories stop in March 2010, in America. You have never been to Akihabara and know nobody there.",
+            Line::Amadeus => {
+                "Your memories stop in March 2010, in America. You know of Akihabara, like anyone who grew up in Japan, but you know nobody there and nothing that happened that summer."
+            }
         }
     }
 
@@ -51,6 +56,20 @@ impl Line {
     pub fn core(self) -> Vec<(bool, &'static str)> {
         include_str!("../assets/line-both.txt").lines().chain(self.own().lines()).filter_map(entry).collect()
     }
+}
+
+/// Things from after each scan. The language model has read about them, she hasn't.
+static LATER: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+    let both = r"steins[; ]?gate|stratfor|kagari|world war (3|three|iii)|reading steiner's";
+    let summer = r"okabe|rintar\w*|hououin|kyou?ma|mad scientist|mayuri|mayushii|hashida|\bdaru\b|suzuha|\bamane\b|\bruka\b|\bluka\b|urushibara|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|microwave|d-?mails?\b|time leap|world ?lines?|divergence|reading steiner|\bsern\b|john titor|ibn ?51\d\d|radio kaikan|nakabachi's (talk|conference)|christina|\bmy (murder|stabbing)|i (was|got) (stabbed|murdered|killed)";
+    [Regex::new(&format!("(?i){both}")).unwrap(), Regex::new(&format!("(?i){both}|{summer}")).unwrap()]
+});
+
+/// Something in this sentence that she couldn't know and that nobody has told her.
+pub fn leak(line: Line, sentence: &str, told: &str) -> Option<String> {
+    let told = told.to_lowercase();
+    let known = |m: &str| told.contains(&m.to_lowercase());
+    LATER[line as usize].find_iter(sentence).map(|m| m.as_str().to_string()).find(|m| !known(m))
 }
 
 /// `- memory` is something she'd say, `! memory` is something she'd rather hide.
@@ -96,6 +115,20 @@ mod tests {
         let s = Store::in_memory();
         seed(&s, Line::Amadeus, 1).unwrap();
         assert!(seed(&s, Line::Lab, 2).is_err());
+    }
+
+    #[test]
+    fn the_future_only_comes_up_if_someone_told_her() {
+        let guess = "Is he one of those people who thinks he's a mad scientist?";
+        assert!(leak(Line::Amadeus, guess, "who's Okabe?").is_some());
+        assert!(leak(Line::Amadeus, "Okabe who? Never met one.", "who's Okabe?").is_none());
+        assert!(leak(Line::Lab, "Okabe laughs like a villain.", "").is_none());
+        assert!(leak(Line::Lab, "So that's what Steins Gate was.", "").is_some());
+        for l in Line::ALL {
+            for (_, t) in l.core() {
+                assert_eq!(leak(l, t, ""), None, "{t}");
+            }
+        }
     }
 
     #[test]

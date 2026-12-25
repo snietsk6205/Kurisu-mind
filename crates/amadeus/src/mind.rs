@@ -3,11 +3,11 @@
 
 use crate::appraise::{self, Kind};
 use crate::digest::{self, Learned};
-use crate::embed::{cosine, embed};
+use crate::embed::embed;
 use crate::llm::{Ask, Lane, Model, Msg};
 use crate::mood::Mood;
 use crate::persona::Line;
-use crate::recall::{Query, Remembered, recall};
+use crate::recall::{Query, Remembered, associate, recall};
 use crate::store::{Kind as Mem, Message, Store};
 use crate::think::{self, Knowing, Setting, Thought};
 use crate::voice::{self, Duty};
@@ -137,12 +137,6 @@ impl Mind {
         Ok((h, said))
     }
 
-    fn about_self(&self, vec: &[f32], n: usize) -> Result<Vec<(String, bool)>> {
-        let mut v: Vec<_> = self.store.selves()?.into_iter().map(|m| (cosine(vec, &m.vec), m)).collect();
-        v.sort_by(|a, b| b.0.total_cmp(&a.0));
-        Ok(v.into_iter().take(n).filter(|(s, _)| *s > 0.2).map(|(_, m)| (m.text, m.private)).collect())
-    }
-
     pub fn turn(&mut self, text: &str, on: &mut dyn FnMut(Event)) -> Result<String> {
         let now = self.now();
         let id = self.store.add_message(now, false, text)?;
@@ -155,7 +149,13 @@ impl Mind {
         self.keep_in_focus(&mut memories)?;
         let (history, said) = self.history()?;
         let who = self.who();
-        let scene = self.scene(&who, &mood, &memories, now);
+        let before = history.iter().rev().filter(|m| m.role == "user").nth(1).filter(|_| history.len() > 2 + warm_up().len());
+        let selves = associate(&self.store.selves()?, text, before.map_or("", |m| &m.text), 4);
+        let mut scene = self.scene(&who, &mood, &memories, now);
+        if !selves.is_empty() {
+            let l: Vec<_> = selves.iter().map(|m| format!("- {}", m.0)).collect();
+            scene.push_str(&format!("\nFrom your own life, this brings back:\n{}", l.join("\n")));
+        }
 
         on(Event::Stage("thinking"));
         let chat = &history[1 + warm_up().len()..];
@@ -198,12 +198,10 @@ impl Mind {
         on(Event::Thought(Box::new(t.clone())));
 
         on(Event::Stage("answering"));
-        let selves = if matches!(kind, Kind::AskHer | Kind::SincereAi | Kind::Affection | Kind::Compliment | Kind::SmallTalk) {
-            self.about_self(&vec, 3)?
-        } else {
-            vec![]
-        };
+        // When someone is hurting, this isn't about her.
+        let selves = if matches!(kind, Kind::Sad | Kind::Crisis) { vec![] } else { selves };
         let duty = Duty {
+            line: self.line,
             kind: Some(kind),
             nickname: appraise::has_nickname(text),
             sum: sum.clone(),
@@ -291,7 +289,7 @@ impl Mind {
         let mut s = vec![scene];
         if !selves.is_empty() {
             let l: Vec<_> = selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private, hint at most)" } else { "" })).collect();
-            s.push(format!("About yourself:\n{}", l.join("\n")));
+            s.push(format!("True of you, and may be used in your own words:\n{}", l.join("\n")));
         }
         if let Some(d) = voice::direction(kind) {
             s.push(d.to_string());

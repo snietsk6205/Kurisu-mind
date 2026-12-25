@@ -4,7 +4,7 @@
 
 use crate::embed::cosine;
 use crate::mood::Mood;
-use crate::store::{Episode, Fact, Kind, Store};
+use crate::store::{Episode, Fact, Kind, SelfMemory, Store};
 use anyhow::Result;
 use std::collections::{HashMap, HashSet};
 
@@ -134,6 +134,41 @@ pub fn recall(store: &Store, q: &Query, facts: usize, episodes: usize) -> Result
     Ok(f_out)
 }
 
+/// What in her own life this reminds her of. A name or a rare word she knows counts as much
+/// as the meaning, and the strongest memory brings one related memory along with it.
+/// `before` is their previous message, a weaker cue, so that "who is he?" still works.
+pub fn associate(own: &[SelfMemory], heard: &str, before: &str, n: usize) -> Vec<(String, bool)> {
+    let texts: Vec<HashSet<String>> = own.iter().map(|m| stems(&m.text)).collect();
+    let rare = |w: &String| {
+        let k = texts.iter().filter(|t| t.contains(w)).count() as f64;
+        (1.0 + (own.len() as f64 + 1.0) / (k + 1.0)).ln()
+    };
+    let cue = |text: &str| {
+        let (vec, words) = (crate::embed::embed(text), stems(text));
+        let idf: HashMap<String, f64> = words.iter().map(|w| (w.clone(), rare(w))).collect();
+        own.iter()
+            .enumerate()
+            .map(|(i, m)| {
+                let shared = if words.is_disjoint(&texts[i]) { 0.0 } else { overlap(&words, &m.text, &idf) };
+                f64::from(cosine(&vec, &m.vec)).max(0.0) * 0.7 + 0.6 * shared
+            })
+            .collect::<Vec<_>>()
+    };
+    let now = cue(heard);
+    let earlier = if before.is_empty() { vec![0.0; own.len()] } else { cue(before) };
+    let mut order: Vec<(f64, usize)> = (0..own.len()).map(|i| (now[i].max(0.6 * earlier[i]), i)).filter(|x| x.0 >= 0.3).collect();
+    order.sort_by(|a, b| b.0.total_cmp(&a.0));
+    order.truncate(n);
+    if let Some(&(_, top)) = order.first() {
+        let next = (0..own.len())
+            .filter(|i| !order.iter().any(|o| o.1 == *i))
+            .map(|i| (f64::from(cosine(&own[top].vec, &own[i].vec)), i))
+            .max_by(|a, b| a.0.total_cmp(&b.0));
+        order.extend(next.filter(|x| x.0 >= 0.45));
+    }
+    order.into_iter().map(|(_, i)| (own[i].text.clone(), own[i].private)).collect()
+}
+
 fn describe(e: &Episode) -> String {
     if e.feeling.is_empty() { e.gist.clone() } else { format!("{} (I felt {})", e.gist, e.feeling) }
 }
@@ -153,6 +188,31 @@ mod tests {
 
     fn ask(s: &Store, q: &str, now: i64, n: usize) -> Vec<Remembered> {
         recall(s, &Query { text: q, vec: &embed(q), mood: &Mood::default(), now }, n, 3).unwrap()
+    }
+
+    #[test]
+    fn her_own_life_comes_to_mind_by_name_and_by_meaning() {
+        use crate::persona::{Line, seed};
+        let life = |l| {
+            let s = Store::in_memory();
+            seed(&s, l, 0).unwrap();
+            s.selves().unwrap()
+        };
+        let (lab, backup) = (life(Line::Lab), life(Line::Amadeus));
+        let finds = |own: &[SelfMemory], q: &str, before: &str, want: &str| associate(own, q, before, 4).iter().any(|m| m.0.contains(want));
+        for (q, want) in [
+            ("who's Okabe?", "Okabe"),
+            ("tell me about Mayuri", "Mayuri"),
+            ("have you ever been to Akihabara?", "Akihabara"),
+            ("is time travel possible?", "time travel"),
+            ("what happened between you and your father?", "father"),
+        ] {
+            assert!(finds(&lab, q, "", want), "{q}: {:?}", associate(&lab, q, "", 4));
+        }
+        assert!(finds(&lab, "what's he like?", "who's Okabe?", "Okabe"));
+        assert!(finds(&backup, "is time travel possible?", "", "isn't possible"));
+        assert!(!finds(&backup, "who's Okabe?", "", "Okabe"));
+        assert!(associate(&lab, "my bus was late", "", 4).len() < 3, "small talk mostly brings up nothing");
     }
 
     #[test]
