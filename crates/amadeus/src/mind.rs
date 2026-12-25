@@ -7,7 +7,7 @@ use crate::embed::{cosine, embed};
 use crate::llm::{Ask, Model, Msg};
 use crate::mood::Mood;
 use crate::recall::{Query, Remembered, recall};
-use crate::store::{Kind as Mem, Store};
+use crate::store::{Kind as Mem, Message, Store};
 use crate::think::{self, Knowing, Setting, Thought};
 use crate::voice::{self, Duty};
 use crate::{calc, persona, sleep};
@@ -18,8 +18,13 @@ use std::sync::Arc;
 /// Memories that stay in mind from one message to the next.
 const FOCUS: usize = 4;
 /// Messages of the current chat she still hears word for word.
-const VERBATIM: usize = 14;
+/// Old ones are dropped a block at a time: a window that slides every turn changes the
+/// start of the prompt, and the server would have to read all of it again.
+const VERBATIM: i64 = 8;
+const BLOCK: i64 = 16;
 const FACTS: usize = 10;
+/// Examples of herself she recalls for each reply.
+const ECHOES: usize = 4;
 /// What her notes call someone who hasn't given a name yet.
 const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
@@ -55,7 +60,7 @@ fn warm_up() -> Vec<Msg> {
     for (i, (them, her)) in voice::warm_up().into_iter().enumerate() {
         out.push(Msg::user(format!("{them}\n[SPEAK]")));
         out.push(Msg::her(her));
-        if i % 5 == 2
+        if i % 2 == 1
             && let Some((m, t)) = thoughts.next()
         {
             out.push(Msg::user(format!("{m}\n[THINK]")));
@@ -91,10 +96,18 @@ impl Mind {
         Ok(m)
     }
 
-    /// Everything remembered, nothing said yet.
+    /// Between 8 and 24 messages, starting at the same place for 16 messages in a row.
+    fn verbatim(&self) -> Result<Vec<Message>> {
+        let mut v = self.store.recent((VERBATIM + BLOCK) as usize)?;
+        let from = window_start(v.last().map_or(0, |m| m.id));
+        v.retain(|m| m.id > from);
+        Ok(v)
+    }
+
+    /// The conversation as the model sees it.
     fn history(&self) -> Result<(Vec<Msg>, Vec<String>)> {
         let mut h = vec![Msg::system(format!("{}\n\n{}", voice::WHO, think::GUIDE))];
-        let mut recent = self.store.recent(VERBATIM + 1)?;
+        let mut recent = self.verbatim()?;
         if let Some(cut) = (1..recent.len()).rev().find(|i| recent[*i].at - recent[*i - 1].at > CHAT_GAP) {
             recent.drain(..cut);
         }
@@ -126,9 +139,8 @@ impl Mind {
 
     pub fn turn(&mut self, text: &str, on: &mut dyn FnMut(Event)) -> Result<String> {
         let now = self.now();
-        let last = self.store.recent(1)?.last().map(|m| m.at);
         let id = self.store.add_message(now, false, text)?;
-        self.clock_matters = last.is_none_or(|t| now - t > CHAT_GAP) || about_time(text);
+        self.clock_matters = about_time(text);
 
         on(Event::Stage("remembering"));
         let vec = embed(text);
@@ -179,7 +191,7 @@ impl Mind {
         let duty = Duty {
             kind: Some(kind),
             nickname: appraise::has_nickname(text),
-            sum: sum.as_ref().map(|s| s.value),
+            sum: sum.clone(),
             unknown: t.knows == Some(false),
             answer: t.answer.clone(),
             grounds: memories
@@ -220,7 +232,7 @@ impl Mind {
             }
         }
         // Not digested yet, so not a fact yet, but she has read it.
-        let chat = self.store.recent(VERBATIM)?.first().map_or(i64::MAX, |m| m.id);
+        let chat = self.verbatim()?.first().map_or(i64::MAX, |m| m.id);
         for m in self.store.undigested()?.into_iter().filter(|m| m.id < chat && digest::worth_reading(m)) {
             memories.push(Remembered {
                 kind: Mem::Fact,
@@ -278,8 +290,13 @@ impl Mind {
         if let Some(d) = voice::direction(kind) {
             s.push(d.to_string());
         }
+        if kind == Kind::Maths && sum.is_none() {
+            s.push(
+                "You can't vouch for an answer to this one. Say which part you'd need to check, and don't state a number as fact.".into(),
+            );
+        }
         if let Some(x) = sum {
-            s.push(format!("Checked: {} = {}. Say that number.", x.expr, x.answer()));
+            s.push(format!("Checked by hand: {}, so the answer is {}. Say it, without any working.", x.expr, x.answer));
         }
         match (&t.answer, t.knows) {
             (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
@@ -297,6 +314,12 @@ impl Mind {
         let mut best: Option<(usize, String)> = None;
         for attempt in 0..4 {
             let mut n = notes.to_string();
+            // Seeing the same examples again is how she'd copy them again.
+            if !avoid.iter().any(|a| a.contains("example")) {
+                let near = duty.kind.map(|k| voice::echoes(k, &embed(&duty.heard), ECHOES)).unwrap_or_default();
+                let l: Vec<_> = near.iter().map(|(q, a)| format!("\"{q}\" -> \"{a}\"")).collect();
+                n = format!("Things you've said to other people in moments like this. Same spirit, new words:\n{}\n{n}", l.join("\n"));
+            }
             if duty.nickname {
                 n.push_str("\nThey called you by a silly name. Object to it.");
             }
@@ -319,10 +342,14 @@ impl Mind {
             {
                 let mut take = |raw: &str, kept: &mut Vec<String>| -> bool {
                     let s = voice::clean(raw);
-                    if s.is_empty() || kept.len() >= 4 {
+                    if s.is_empty() || kept.len() >= 3 {
                         return s.is_empty();
                     }
                     let mut f = voice::faults(&s, duty);
+                    // Three replies in a row that end by asking something is an interview.
+                    if !kept.is_empty() && s.ends_with('?') && voice::too_many_questions(duty) {
+                        return true;
+                    }
                     // Style is worth two redrafts, not silence.
                     if attempt < 2 {
                         f.extend(voice::blemishes(&s, kept.is_empty(), duty));
@@ -422,8 +449,8 @@ fn fallback(d: &Duty, best: Option<String>) -> String {
     if d.kind == Some(Kind::SincereAi) {
         return "I'm an AI. Built from a scan of someone's memories, but an AI. I'm not going to fudge that.".into();
     }
-    if let Some(v) = d.sum {
-        return format!("{}. That one I did properly.", calc::show(v));
+    if let Some(s) = &d.sum {
+        return format!("{}. That one I did properly.", s.answer);
     }
     if d.unknown {
         return "You've never told me that, and I'm not going to make something up. So, tell me.".into();
@@ -432,6 +459,10 @@ fn fallback(d: &Duty, best: Option<String>) -> String {
         return format!("{}. That's what I have.", a.trim_end_matches('.'));
     }
     best.unwrap_or_else(|| "...Give me a second. I had a reply and it was terrible.".into())
+}
+
+fn window_start(last: i64) -> i64 {
+    (last - VERBATIM).max(0) / BLOCK * BLOCK
 }
 
 fn about_time(text: &str) -> bool {
@@ -457,6 +488,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_chat_window_moves_in_blocks() {
+        let starts: Vec<i64> = (1..200).map(window_start).collect();
+        assert!((1..200).zip(&starts).all(|(l, s)| l - s <= VERBATIM + BLOCK && (l <= VERBATIM || l - s >= VERBATIM)));
+        let moves = starts.windows(2).filter(|w| w[0] != w[1]).count();
+        assert!(moves <= 200 / BLOCK as usize, "{moves}");
+    }
+
+    #[test]
     fn learns_names_without_mistaking_moods_for_them() {
         assert_eq!(own_name("Hi, I'm Sam, nice to meet you", None).as_deref(), Some("Sam"));
         assert_eq!(own_name("my name is Lina", None).as_deref(), Some("Lina"));
@@ -471,7 +510,7 @@ mod tests {
         for d in [
             Duty { kind: Some(Kind::Crisis), ..base.clone() },
             Duty { kind: Some(Kind::SincereAi), ..base.clone() },
-            Duty { sum: Some(391.0), ..base.clone() },
+            Duty { sum: Some(calc::Sum::new("17*23", 391.0)), ..base.clone() },
             Duty { unknown: true, ..base.clone() },
             Duty { answer: Some("Sam's cat is called Miso".into()), heard: "what's my cat called".into(), ..base },
         ] {

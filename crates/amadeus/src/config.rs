@@ -33,7 +33,7 @@ impl Default for Config {
 
 impl Default for ModelConfig {
     fn default() -> Self {
-        Self { backend: "ollama".into(), name: "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf".into(), url: String::new(), context: 8192 }
+        Self { backend: "ollama".into(), name: "hf.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf".into(), url: String::new(), context: 8192 }
     }
 }
 

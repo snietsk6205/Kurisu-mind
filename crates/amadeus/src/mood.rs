@@ -141,7 +141,7 @@ impl Mood {
             s.push("flustered and trying to hide it".into());
         }
         if self.concern >= 0.3 {
-            s.push("worried about them, so gentler and more direct".into());
+            s.push("a bit worried about them, so kinder than usual, but not bringing it up unless they do".into());
         }
         match self.bond {
             b if b > 0.6 => s.push("fond of them, and would deny it".into()),

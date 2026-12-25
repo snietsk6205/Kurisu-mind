@@ -1,16 +1,236 @@
 //! Exact arithmetic. A language model guesses at sums, so she never does them in her
 //! head: Rust finds the expression, works it out, and the answer is handed to her.
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sum {
     pub expr: String,
-    pub value: f64,
+    /// The answer as it should be said.
+    pub answer: String,
+    /// Numbers the reply has to contain.
+    pub values: Vec<f64>,
+    /// Or any one of these phrases instead, in lower case.
+    pub forms: Vec<String>,
 }
 
 impl Sum {
-    pub fn answer(&self) -> String {
-        show(self.value)
+    pub fn new(expr: impl Into<String>, value: f64) -> Self {
+        Self { expr: expr.into(), answer: show(value), values: vec![value], forms: vec![] }
     }
+
+    /// Does the reply give this answer?
+    pub fn stated_in(&self, reply: &str) -> bool {
+        let r = digits(reply);
+        (!self.values.is_empty() && self.values.iter().all(|v| states(&r, *v))) || self.forms.iter().any(|f| r.contains(f.as_str()))
+    }
+
+    /// Numbers in the reply that come from neither the question nor the answer. That's
+    /// where wrong working hides.
+    pub fn strays(&self, question: &str, reply: &str) -> Vec<String> {
+        let known: Vec<f64> = numbers(&digits(&format!("{question} {} {} {}", self.expr, self.answer, self.forms.join(" "))));
+        let near = |n: f64| {
+            known.iter().chain(&self.values).any(|k| (k - n).abs() < 1e-9 || (k.abs() - n.abs()).abs() < 0.0051 * k.abs().max(1.0))
+        };
+        numbers(&digits(reply)).into_iter().filter(|n| !near(*n)).map(show).collect()
+    }
+}
+
+fn numbers(text: &str) -> Vec<f64> {
+    let re = regex::Regex::new(r"\d[\d,]*(?:\.\d+)?").unwrap();
+    re.find_iter(text).filter_map(|m| m.as_str().trim_end_matches(',').replace(',', "").parse().ok()).collect()
+}
+
+/// Lower case, with number words as digits: "two hundred and thirty-five" becomes 235.
+pub fn digits(text: &str) -> String {
+    let lower = text.to_lowercase().replace('\u{2212}', "-");
+    let mut out: Vec<String> = Vec::new();
+    let mut run: Vec<u64> = Vec::new(); // (total, current) as a pair once started
+    let mut words = 0;
+    let flush = |out: &mut Vec<String>, run: &mut Vec<u64>, words: &mut u32, last: &str| {
+        if !run.is_empty() {
+            let n = run[0] + run[1];
+            // A lone small word is usually not a number: "that one", "a second".
+            out.push(if *words == 1 && n < 13 { last.to_string() } else { n.to_string() });
+            run.clear();
+            *words = 0;
+        }
+    };
+    let mut last = String::new();
+    for raw in lower.split_whitespace() {
+        let bare = raw.trim_matches(|c: char| !c.is_alphanumeric());
+        let tail: String = raw.chars().rev().take_while(|c| !c.is_alphanumeric()).collect::<Vec<_>>().into_iter().rev().collect();
+        let parts: Option<Vec<u32>> = bare.split('-').map(|p| UNITS.iter().find(|(n, _)| *n == p).map(|(_, v)| *v)).collect();
+        if let Some(p) = parts.filter(|_| !bare.is_empty()) {
+            if run.is_empty() {
+                run = vec![0, 0];
+            }
+            run[1] += u64::from(p.iter().sum::<u32>());
+        } else if bare == "hundred" && !run.is_empty() {
+            run[1] *= 100;
+        } else if bare == "thousand" && !run.is_empty() {
+            run[0] = (run[0] + run[1]) * 1000;
+            run[1] = 0;
+        } else if bare == "and" && words > 0 && last.ends_with("hundred") {
+            continue;
+        } else {
+            flush(&mut out, &mut run, &mut words, &last);
+            out.push(raw.to_string());
+            continue;
+        }
+        words += 1;
+        last = raw.to_string();
+        if !tail.is_empty() {
+            flush(&mut out, &mut run, &mut words, raw);
+            if let Some(l) = out.last_mut().filter(|l| l.chars().all(|c| c.is_ascii_digit())) {
+                l.push_str(&tail);
+            }
+        }
+    }
+    flush(&mut out, &mut run, &mut words, &last);
+    out.join(" ")
+}
+
+/// Everything Rust can settle without asking the model.
+pub fn settle(text: &str) -> Option<Sum> {
+    equation(text).or_else(|| clock(text)).or_else(|| prime(text)).or_else(|| find(text))
+}
+
+/// "if x + 9 = 4x - 12 then what is x". Linear and quadratic.
+fn equation(text: &str) -> Option<Sum> {
+    let lower = text.to_lowercase().replace('²', "^2");
+    let (l, r) = lower.split_once('=')?;
+    let math = |c: char| c.is_ascii_digit() || " +-*/^().×÷−".contains(c);
+    let var = l
+        .chars()
+        .chain(r.chars())
+        .zip(l.chars().chain(r.chars()).skip(1))
+        .find_map(|(a, b)| (a.is_ascii_digit() && b.is_ascii_alphabetic()).then_some(b))
+        .or_else(|| {
+            ['x', 'y', 'n', 'z'].into_iter().find(|v| {
+                l.split(|c: char| !c.is_alphanumeric()).chain(r.split(|c: char| !c.is_alphanumeric())).any(|w| w == v.to_string())
+            })
+        })?;
+    let ok = |c: char| math(c) || c == var;
+    // Whole words end the expression. "x" alone doesn't.
+    let side = |s: &str, back: bool| -> String {
+        let ws: Vec<&str> = s.split_whitespace().collect();
+        let good = |w: &&&str| w.trim_end_matches([',', '?', '.']).chars().all(ok);
+        let mut v: Vec<&str> =
+            if back { ws.iter().rev().take_while(good).copied().collect() } else { ws.iter().take_while(good).copied().collect() };
+        if back {
+            v.reverse();
+        }
+        v.join(" ").trim_end_matches([',', '?', '.']).to_string()
+    };
+    let (l, r) = (side(l, true), side(r, false));
+    let at = |v: f64| -> Option<f64> {
+        let put = |s: &str| eval(&s.replace(var, &format!("({v:.1})")));
+        Some(put(&l)? - put(&r)?)
+    };
+    let (f0, f1, f2, f3) = (at(0.0)?, at(1.0)?, at(2.0)?, at(3.0)?);
+    let a = (f2 - 2.0 * f1 + f0) / 2.0;
+    let b = f1 - f0 - a;
+    if (9.0 * a + 3.0 * b + f0 - f3).abs() > 1e-6 {
+        return None;
+    }
+    let mut roots = if a.abs() < 1e-9 {
+        if b.abs() < 1e-9 {
+            return None;
+        }
+        vec![-f0 / b]
+    } else {
+        let d = b * b - 4.0 * a * f0;
+        if d < 0.0 {
+            return None;
+        }
+        vec![(-b - d.sqrt()) / (2.0 * a), (-b + d.sqrt()) / (2.0 * a)]
+    };
+    roots.iter_mut().for_each(|r| *r += 0.0);
+    roots.sort_by(f64::total_cmp);
+    roots.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let answer = roots.iter().map(|r| format!("{var} = {}", show(*r))).collect::<Vec<_>>().join(" or ");
+    Some(Sum { expr: format!("{l} = {r}"), answer, values: roots, forms: vec![] })
+}
+
+/// How long from one time to another, or when something ends.
+fn clock(text: &str) -> Option<Sum> {
+    let t = digits(text);
+    let time = regex::Regex::new(r"\b(\d{1,2})(?::|\.|h)(\d{2})\s*(am|pm)?\b|\b(\d{1,2})\s*(am|pm)\b").unwrap();
+    let mut times = Vec::new();
+    for c in time.captures_iter(&t) {
+        let (h, m, half) = match c.get(1) {
+            Some(h) => (h.as_str(), c[2].parse::<i64>().ok()?, c.get(3)),
+            None => (c.get(4)?.as_str(), 0, c.get(5)),
+        };
+        let mut h: i64 = h.parse().ok()?;
+        match half.map(|x| x.as_str()) {
+            Some("pm") if h < 12 => h += 12,
+            Some("am") if h == 12 => h = 0,
+            _ => {}
+        }
+        if h > 23 || m > 59 {
+            return None;
+        }
+        times.push(h * 60 + m);
+    }
+    let hm = |m: i64| match (m / 60, m % 60) {
+        (0, m) => format!("{m} minutes"),
+        (h, 0) => format!("{h} hour{}", if h == 1 { "" } else { "s" }),
+        (h, m) => format!("{h} hour{} {m} minutes", if h == 1 { "" } else { "s" }),
+    };
+    let asks = |w: &[&str]| w.iter().any(|w| t.contains(w));
+    if times.len() == 2 && asks(&["how long", "how many minutes", "how many hours", "how much time"]) {
+        let d = (times[1] - times[0]).rem_euclid(1440);
+        let (h, m) = (d / 60, d % 60);
+        let answer = if asks(&["how many minutes"]) { format!("{d} minutes ({})", hm(d)) } else { format!("{} ({d} minutes)", hm(d)) };
+        let s = if h == 1 { "" } else { "s" };
+        let mut forms = vec![
+            hm(d),
+            format!("{h} hour{s} and {m} minutes"),
+            format!("{h} hour{s} and {m}"),
+            format!("{h}h{m:02}"),
+            format!("{h}h {m}m"),
+            format!("{h} hour{s} {m}"),
+        ];
+        if asks(&["how many minutes"]) {
+            forms = vec![format!("{d} minutes")];
+        }
+        return Some(Sum {
+            expr: format!("{:02}:{:02} to {:02}:{:02}", times[0] / 60, times[0] % 60, times[1] / 60, times[1] % 60),
+            answer,
+            values: vec![d as f64],
+            forms,
+        });
+    }
+    if times.len() == 1 && asks(&["when does", "when do", "when will", "what time", "when is"]) {
+        let unit = |re: &str| regex::Regex::new(re).unwrap().captures(&t).and_then(|c| c[1].parse::<f64>().ok()).unwrap_or(0.0);
+        let d = (unit(r"\b(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b") * 60.0 + unit(r"\b(\d+)\s*(?:minutes?|mins?|min)\b")) as i64;
+        if d == 0 || asks(&["before", "ago", "need to leave", "should i leave"]) {
+            return None;
+        }
+        let end = (times[0] + d).rem_euclid(1440);
+        let (h, m) = (end / 60, end % 60);
+        let h12 = if h % 12 == 0 { 12 } else { h % 12 };
+        let answer = format!("{h}:{m:02}");
+        return Some(Sum {
+            expr: format!("{:02}:{:02} plus {}", times[0] / 60, times[0] % 60, hm(d)),
+            forms: vec![answer.clone(), format!("{h12}:{m:02}")],
+            answer,
+            values: vec![],
+        });
+    }
+    None
+}
+
+fn prime(text: &str) -> Option<Sum> {
+    let c = regex::Regex::new(r"(?i)\bis (\d{1,12}) (?:a )?prime").unwrap().captures(text)?;
+    let n: u64 = c[1].parse().ok()?;
+    let factor = (2..).take_while(|d| d * d <= n).find(|d| n.is_multiple_of(*d));
+    let (answer, forms) = match factor {
+        _ if n < 2 => (format!("no, {n} isn't prime"), vec!["no".into(), "isn't".into(), "not".into()]),
+        Some(f) => (format!("no, {n} = {f} x {}", n / f), vec!["no".into(), "isn't".into(), "not".into()]),
+        None => (format!("yes, {n} is prime"), vec!["yes".into(), "it is".into(), "is prime".into()]),
+    };
+    Some(Sum { expr: format!("is {n} prime"), answer, values: vec![], forms })
 }
 
 pub fn show(v: f64) -> String {
@@ -274,7 +494,7 @@ pub fn find(text: &str) -> Option<Sum> {
                 continue;
             }
             if let Some(value) = eval(&s) {
-                best = Some(Sum { expr: s, value });
+                best = Some(Sum::new(s, value));
                 break;
             }
         }
@@ -351,13 +571,46 @@ mod tests {
             ("144 / 12 = ?", 12.0),
             ("6! please", 720.0),
         ] {
-            let got = find(s).map(|x| x.value);
+            let got = find(s).map(|x| x.values[0]);
             if s.starts_with("6!") {
                 assert_eq!(got, None, "a bare n! reads as excitement");
             } else {
                 assert!(got.is_some_and(|g| (g - v).abs() < 1e-9), "{s} -> {got:?}");
             }
         }
+    }
+
+    #[test]
+    fn solves_equations_times_and_primes() {
+        for (q, a) in [
+            ("if x + 9 = 4x - 12 then what is x", "x = 7"),
+            ("solve 2x + 6 = 20", "x = 7"),
+            ("x^2 - 5x + 6 = 0, what's x?", "x = 2 or x = 3"),
+            ("what is y if 3(y - 2) = 9", "y = 5"),
+            ("train leaves at 14:35 and gets in at 17:10, how many minutes is the journey?", "155 minutes (2 hours 35 minutes)"),
+            ("I slept from 11pm to 6:30am, how long is that?", "7 hours 30 minutes (450 minutes)"),
+            ("if a film starts at 14:20 and lasts 95 minutes, when does it end?", "15:55"),
+            ("is 91 prime?", "no, 91 = 7 x 13"),
+            ("is 97 a prime number", "yes, 97 is prime"),
+        ] {
+            assert_eq!(settle(q).map(|s| s.answer).as_deref(), Some(a), "{q}");
+        }
+        for q in ["my exam starts at 9:30, wish me luck", "x marks the spot", "what time is it?", "a = b is a lie"] {
+            assert_eq!(settle(q), None, "{q}");
+        }
+    }
+
+    #[test]
+    fn spelled_out_and_stray_numbers_are_seen() {
+        assert_eq!(digits("Two hundred and thirty-five minutes."), "235 minutes.");
+        assert_eq!(digits("That one took fifteen years"), "that one took 15 years");
+        let s = settle("train leaves at 14:35 and gets in at 17:10, how many minutes is the journey?").unwrap();
+        assert!(!s.stated_in("Two hundred and thirty-five minutes. 17:10 minus 14:35 is 2 hours and 35 minutes."));
+        assert!(s.stated_in("A hundred and fifty... no. 155 minutes."));
+        let q = "if x + 9 = 4x - 12 then what is x";
+        let s = settle(q).unwrap();
+        assert_eq!(s.strays(q, "7. 3x = 13, so x is 13/3."), ["3", "13", "13", "3"]);
+        assert!(s.strays(q, "x is 7. Next.").is_empty());
     }
 
     #[test]

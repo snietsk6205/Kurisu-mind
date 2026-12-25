@@ -163,23 +163,50 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
     let (word, level) = str("kind").rsplit_once(' ').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or((str("kind"), "1".into()));
     let read = Kind::parse(word.trim().trim_end_matches(',')).unwrap_or(Kind::SmallTalk);
     let kind = settle(reflex, read);
-    // Her own arithmetic never counts. Only an expression worked out in Rust does.
-    let sum = calc::find(s.heard).or_else(|| {
-        let e = str("sum");
-        let digits = |t: &str| t.chars().any(|c| c.is_ascii_digit());
-        (digits(&e) && digits(s.heard)).then(|| calc::eval(&e).map(|value| Sum { expr: e, value })).flatten()
-    });
-    let sum = sum.filter(|_| matches!(kind, Kind::Maths | Kind::Science | Kind::Advice | Kind::Argument | Kind::Joke));
+    // Her own arithmetic never counts. Rust works it out, from the question itself if it
+    // can, and otherwise from an expression that two separate readings agree on.
+    let sums = matches!(kind, Kind::Maths | Kind::Science | Kind::Advice | Kind::Argument | Kind::Joke | Kind::Tells);
+    let mut sum = calc::settle(s.heard).filter(|_| sums);
+    if sum.is_none() && sums && calc::digits(s.heard).chars().any(|c| c.is_ascii_digit()) {
+        let guess = calc::eval(&str("sum")).filter(|_| str("sum").chars().any(|c| c.is_ascii_digit())).map(|v| Sum::new(str("sum"), v));
+        if kind == Kind::Maths {
+            sum = work_out(model, s.heard, guess)?;
+        }
+    }
     let t = Thought {
         kind: kind.key(),
         strength: level.parse().unwrap_or(1),
         feeling: str("feeling"),
         thought: str("thought"),
         hold_back: str("won't say"),
-        sum: sum.as_ref().map(|s| format!("{} = {}", s.expr, s.answer())),
+        sum: sum.as_ref().map(|s| format!("{} = {}", s.expr, s.answer)),
         ..Thought::default()
     };
     Ok((kind, t, sum))
+}
+
+const WORKING: &str = "\
+You turn a word problem into one arithmetic expression. Think through it in a few short lines: what is asked, what is given, what must be added, subtracted, multiplied or divided. Don't calculate anything yourself. The last line is `expression:` and then only numbers, + - * / ^ ( ) and sqrt. Percentages become decimals. The expression must give exactly the number asked for, in the unit asked for.";
+
+/// Set the problem up again from nothing, and believe the answer two readings share.
+fn work_out(model: &dyn Model, question: &str, first: Option<Sum>) -> Result<Option<Sum>> {
+    let mut seen: Vec<Sum> = first.into_iter().collect();
+    for temperature in [0.0, 0.5, 0.8] {
+        let messages = vec![Msg::system(WORKING), Msg::user(question)];
+        let raw = model.chat(&Ask { messages, temperature, max_tokens: 260, schema: None }, &mut |_| true)?;
+        let expr = raw
+            .lines()
+            .rev()
+            .find_map(|l| l.to_lowercase().split_once("expression:").map(|(_, e)| e.trim().trim_matches(['`', '*', ' ']).to_string()));
+        if let Some(sum) = expr.and_then(|e| calc::eval(&e).map(|v| Sum::new(e, v))) {
+            if let Some(same) = seen.iter().find(|s| (s.values[0] - sum.values[0]).abs() < 1e-6 * sum.values[0].abs().max(1.0)) {
+                return Ok(Some(same.clone()));
+            }
+            seen.push(sum);
+        }
+    }
+    // No two agree, so there is no answer to vouch for.
+    Ok(None)
 }
 
 /// One labelled line of a thought.

@@ -15,3 +15,5 @@ Don't repeat these.
 | 9 | Thoughts as a JSON form | Filling in a form puts the model in analyst mode: "operant conditioning", "coping mechanism" | Plain muttered lines, taught by example turns |
 | 10 | Gemma 4 12B as the main model | Slower than the 26B mixture on CPU, and stiffer | Kept as an option for smaller machines |
 | 11 | Gemma 4 26B Q4 with llama.cpp's fast CPU layout on 16 GB of RAM | Killed: it needs a second copy in RAM | `--no-repack`, memory-mapped: fits, 5.6 tokens/s |
+| 12 | A chat window that drops one old message every turn | The server re-read about 4,800 tokens per call, several minutes on this CPU | The window moves in blocks of 16 messages |
+| 13 | "She has hung" (twice) | She hadn't. `ps` elapsed time showed she was working at about 90 s per message, and my waits were shorter than they looked | Check the process and the database before killing anything |
