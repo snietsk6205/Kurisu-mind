@@ -12,6 +12,8 @@ calls = true               # she may call you, with a desktop notification
 name = "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-IQ4_XS.gguf"
 # 17.2 GB, a little sharper if you have the memory to spare
 # name = "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-Q4_K_M.gguf"
+# 5.2 GB, the small fallback: fits a 6 GB graphics card almost whole, but she's simpler company
+# name = "google/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf"
 
 context = 16384
 drafts = 3                 # replies she tries out before sending the best one. 1 is faster

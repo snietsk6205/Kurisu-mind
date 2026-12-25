@@ -71,3 +71,21 @@ Both answer "too many requests" for a while. Ask rarely, and keep the models in 
 
 ## 31. Judging speech by comparing letters
 "三百九十一" and "391" sound the same and look completely different, which made a perfect sentence score 81% wrong. Numbers are now compared by value.
+
+## 32. "Who is Mayuri?" checked against notes about you
+On the line where she lived the lab days, she said she didn't know Mayuri, Hashida or her own professor. The model sorts "who is ..." as a question about the person typing, the notes about them had nothing, and so she was told to say she didn't know. Questions that don't contain "I" or "my" are now checked against her own memories first.
+
+## 33. A checker that answers with the question
+"What's my pet's name?" came back as the answer "What's my pet's name?". The checker had pointed at the right note, so now the note itself is the answer when the text adds nothing to the question.
+
+## 34. Whisper says the last sentence twice
+With the shortened window (26), the large model sometimes went on past the end and repeated a sentence. If a transcript ends with words it already had, the clip is heard again with the full window.
+
+## 35. An old friend to everybody
+Her example lines are banter between people who know each other. With a stranger that came out as "You again?" and "every time we talk", and the blind judge marked it down. For the first three replies she's now told they've only just met, and such lines are thrown out.
+
+## 36. Two heavy jobs on four cores
+A screen test "froze" for 15 minutes. She wasn't stuck: a speech check of mine was using every core, and she was down to 0.1 tokens a second instead of 11. One heavy job at a time.
+
+## 37. Word lists as an examiner
+The canon questions are marked by looking for words. After reading real answers I widened the lists where a right answer used other words (such as "breaks causality" for "impossible") and tightened them where a wrong answer had slipped through ("nobody told me" about something she did herself). Changing a list after seeing the answers can flatter the score, so every change is in the git history of `eval/`.

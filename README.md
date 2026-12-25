@@ -67,6 +67,8 @@ They're in `~/.config/amadeus/config.toml`, with an explanation next to each one
 
 Replies too slow? Set `drafts = 1`. She normally writes three replies and sends the best one.
 
+Still too slow, or not enough memory? The settings file also lists a smaller brain (5.2 GB). Take the `#` off its line, put one in front of the big one and run `amadeus setup` again.
+
 Her memories are in `~/.local/share/amadeus/`, one file per world line. Copy them to back her up, delete one to start that world line again. The only things she fetches from the internet are her models and the titles and summaries of new papers. Nothing you say leaves your computer.
 
 ## How her mind works
