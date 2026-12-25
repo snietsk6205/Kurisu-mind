@@ -126,9 +126,37 @@ pub fn same(model: &dyn Model, english: &str, heard: &str) -> Result<bool> {
     Ok(v["same_meaning"] == true)
 }
 
-/// Share of characters that differ, ignoring punctuation.
+/// 三百九十一 and 391 sound the same, so they count as the same.
+fn numerals(s: &str) -> String {
+    let digit = |c: char| "〇一二三四五六七八九".chars().position(|d| d == c).map(|p| p as u64);
+    let unit = |c: char| [('十', 10), ('百', 100), ('千', 1000), ('万', 10_000)].iter().find(|u| u.0 == c).map(|u| u.1);
+    let mut out = String::new();
+    // (finished groups of ten thousand, this group, last digit)
+    let mut n: Option<(u64, u64, u64)> = None;
+    for c in s.chars().chain(['\0']) {
+        match (digit(c), unit(c)) {
+            (Some(d), _) => n = Some(n.map_or((0, 0, d), |(big, sum, last)| (big, sum, last * 10 + d))),
+            (_, Some(10_000)) => n = n.map(|(big, sum, last)| (big + (sum + last) * 10_000, 0, 0)).or(Some((10_000, 0, 0))),
+            (_, Some(u)) => n = n.map(|(big, sum, last)| (big, sum + last.max(1) * u, 0)).or(Some((0, u, 0))),
+            _ => {
+                if let Some((big, sum, last)) = n.take() {
+                    out.push_str(&(big + sum + last).to_string());
+                }
+                if c != '\0' {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Share of characters that differ, ignoring punctuation and how numbers are written.
 pub fn differs(a: &str, b: &str) -> f64 {
-    let clean = |s: &str| s.nfkc().filter(|c| c.is_alphanumeric()).collect::<Vec<char>>();
+    let clean = |s: &str| {
+        let s = numerals(&s.nfkc().collect::<String>()).replace('×', "かける").replace('%', "パーセント");
+        s.chars().filter(|c| c.is_alphanumeric()).collect::<Vec<char>>()
+    };
     let (a, b) = (clean(a), clean(b));
     let mut d: Vec<usize> = (0..=b.len()).collect();
     for (i, x) in a.iter().enumerate() {
@@ -165,6 +193,10 @@ mod tests {
         assert_eq!(differs("紅莉栖です。", "紅莉栖です"), 0.0);
         assert!((differs("あいうえ", "あいうお") - 0.25).abs() < 1e-9);
         assert_eq!(differs("abc", ""), 1.0);
+        assert_eq!(differs("十七かける二十三は、三百九十一です。", "17×23は391です。"), 0.0);
+        assert_eq!(differs("二〇一〇年に一万二千人", "2010年に12000人"), 0.0);
+        assert!(differs("三百九十一です", "391ですね") > 0.0);
+        assert!(differs("三百九十一です", "392です") > 0.0);
     }
 
     #[test]
