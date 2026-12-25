@@ -58,12 +58,21 @@ impl Ears {
         let mut s = String::new();
         for seg in self.state.as_iter() {
             // Silence makes Whisper invent subtitles credits, so doubtful parts are left out.
-            if seg.no_speech_probability() < 0.6 {
+            // With a short window it sometimes goes on past the end and says it all again.
+            let begins = seg.start_timestamp() as usize * RATE as usize / 100;
+            if seg.no_speech_probability() < 0.6 && begins < audio.len() {
                 s.push_str(&seg.to_str_lossy()?);
             }
         }
-        Ok(s.trim().to_string())
+        Ok(once(s.trim()).to_string())
     }
+}
+
+/// A whole sentence heard twice in a row, letter for letter, was said once.
+fn once(s: &str) -> &str {
+    let half = s.len() / 2;
+    let twice = s.is_char_boundary(half) && s.chars().count() >= 16 && s[..half].trim() == s[half..].trim();
+    if twice { s[..half].trim() } else { s }
 }
 
 /// A 16-bit mono WAV file at any speed, changed to 16 kHz.
@@ -97,6 +106,14 @@ fn slow_down(x: &[f32], rate: u32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_echo_is_not_a_second_sentence() {
+        assert_eq!(once("17×23は391です。17×23は391です。"), "17×23は391です。");
+        assert_eq!(once("I told you already. I told you already."), "I told you already.");
+        assert_eq!(once("no no"), "no no");
+        assert_eq!(once("I know what you mean."), "I know what you mean.");
+    }
 
     #[test]
     fn her_own_wav_files_can_be_read_back() {

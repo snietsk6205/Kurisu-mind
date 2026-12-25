@@ -16,4 +16,19 @@ first. If it survives, maybe I can believe it a little."
 | 6-warm | around 18, warm mid voice, serious and careful | 222 Hz | 0% |
 
 "Misheard" is how much of the sentence Whisper small got wrong, on one sentence per voice.
-Speed on 4 CPU threads: about 0.27 s of work per second of speech.
+
+# Which voice engine
+
+Six invented sentences, spoken on the same 4 CPU cores and written down by Whisper large-v3-turbo. "Work" is seconds of computing per second of speech, once the model is loaded.
+
+| Engine | Runs on | Model size | RAM | Work | Misheard |
+|---|---|---|---|---|---|
+| **Irodori v4.1-Small-MF, int8 (used)** | ONNX, from Rust | 1.7 GB | 1.5 GB | 0.1 s | 0% |
+| Irodori v4.1-Small-MF | PyTorch | 3.1 GB | 5.4 GB | 2.1 s | 2% |
+| Irodori v4.1-Small, official int8 | PyTorch | 0.9 GB | 4.1 GB | 3.5 s | 0% |
+| Irodori v4.1-Small, 40 steps | PyTorch | 3.1 GB | 6.1 GB | 5.0 s | 0% |
+| Style-Bert-VITS2 JP-Extra | PyTorch | 1.6 GB | 3.6 GB | 1.2 s | 1% |
+
+The int8 MF build wins on speed by a wide margin and loses nothing in clarity. It's also the only one of these that needs no Python. Style-Bert-VITS2 has clear speech too, but its ready-made voices are recordings of real actors, and a new voice needs recordings to train on. Irodori can design one from a description.
+
+What this doesn't measure is how natural each one sounds. That needs ears.
