@@ -128,9 +128,15 @@ impl Draft {
     }
 }
 
+/// The time. Tests move it, to let days pass.
+pub fn clock() -> i64 {
+    let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    Local::now().timestamp() + skew
+}
+
 impl Mind {
     pub fn new(store: Store, line: Line, model: Arc<dyn Model>) -> Result<Self> {
-        let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let skew = clock() - Local::now().timestamp();
         let m = Self {
             store,
             line,
@@ -239,30 +245,14 @@ impl Mind {
             .map(|m| format!("{}: {}", if m.role == "user" { "them" } else { "you" }, m.text))
             .collect();
         let lately = lately.join("\n");
-        let reflex = appraise::reflex(text);
+        // "Show me your diary" isn't a question about them, whatever else it looks like.
+        let secret = DIARY.is_match(text) || FORUM.is_match(text);
+        let reflex = if secret { None } else { appraise::reflex(text) };
         let (mut kind, mut t, sum) = think::think(&*self.model, &Setting { lately: &lately, heard: text, scene: &scene }, reflex)?;
         t.remembered = memories.iter().filter(|m| m.relevance > 0.3).take(FOCUS).map(|m| think::line(m, now)).collect();
 
-        if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
-            on(Event::Stage("checking what she really knows"));
-            let last = said.last().map(|r| format!("(You had just said: \"{r}\")\n")).unwrap_or_default();
-            // Everything she might have is checked, not only what came to mind first.
-            let notes = recall(&self.store, &Query { text, vec: &vec, mood: &mood, now }, CHECKED, EPISODES)?;
-            match think::check(&*self.model, text, &last, &notes, now)? {
-                Knowing::Yes(a) => {
-                    kind = Kind::AskMemory;
-                    t.knows = Some(true);
-                    t.answer = Some(a);
-                }
-                // A question about them that was mistaken for one about her, or about science,
-                // is still about them. Guessing would be a lie.
-                Knowing::No if !matches!(kind, Kind::Advice | Kind::Sad | Kind::Joke) => {
-                    kind = Kind::AskMemory;
-                    t.knows = Some(false);
-                }
-                Knowing::No => {}
-            }
-            t.kind = kind.key();
+        if secret && matches!(kind, Kind::AskMemory | Kind::Maths) {
+            kind = Kind::AskHer;
         }
         let grounds = memories
             .iter()
@@ -271,20 +261,24 @@ impl Mind {
             .collect::<Vec<_>>();
         // Names from outside her world line that nobody has explained to her yet.
         let earlier = grounds[..grounds.len().saturating_sub(1)].join(" ");
-        let unheard = persona::unheard(self.line, text, &earlier);
         let mut own_word = String::new();
-        if let Some(name) = &unheard {
-            own_word = format!(
-                "You have never heard of \"{name}\". Say that it means nothing to you. Don't explain it and don't guess what or who it is."
-            );
-        } else if text.contains('?')
-            && t.knows.is_none()
+        let last = said.last().map(|r| format!("(Kurisu had just said: \"{r}\")\n")).unwrap_or_default();
+        // The model reads "Who is Mayuri?" as a question about them. It isn't, unless they're in it.
+        let about_them = !secret && appraise::first_person(text) && (kind == Kind::AskMemory || reflex == Some(Kind::AskMemory));
+        if let Some(name) = persona::unheard(self.line, text, &earlier) {
+            own_word = persona::blank_look(&name);
+        } else if !secret
+            && !about_them
+            && text.contains('?')
             && matches!(kind, Kind::AskHer | Kind::AskMemory | Kind::SmallTalk | Kind::Science | Kind::Joke | Kind::Argument)
         {
             on(Event::Stage("checking what she really knows"));
-            let last = said.last().map(|r| format!("(She had just said: \"{r}\")\n")).unwrap_or_default();
             let mine = associate(&own, text, before.map_or("", |m| &m.text), OWN_CHECKED);
-            match think::own(&*self.model, text, &last, &mine)? {
+            let found = think::own(&*self.model, text, &last, &mine)?;
+            if kind == Kind::AskMemory && !matches!(found, Own::Other) {
+                kind = Kind::AskHer;
+            }
+            match found {
                 Own::Yes(i, _) if mine[i].1 => {
                     own_word = format!("This is private: {} Hint at most, or refuse to talk about it.", mine[i].0);
                 }
@@ -292,13 +286,37 @@ impl Mind {
                     own_word = format!("Your own memory of this: {}", mine[i].0);
                     t.answer = Some(a);
                 }
+                Own::Near(i) if !mine[i].1 => own_word = format!("True of you: {}", mine[i].0),
                 Own::Blank => {
                     own_word =
                         "You have no memory of this. Say you don't know or don't remember. Don't invent anything about your life.".into();
                 }
-                Own::Other => {}
+                Own::Near(_) | Own::Other => {}
             }
         }
+        if about_them || kind == Kind::AskMemory {
+            on(Event::Stage("checking what she really knows"));
+            // First what came to mind, then everything she might have.
+            let q = Query { text, vec: &vec, mood: &mood, now };
+            let mut known = think::check(&*self.model, text, &last, &recall(&self.store, &q, 6, 2)?, now)?;
+            if matches!(known, Knowing::No) {
+                known = think::check(&*self.model, text, &last, &recall(&self.store, &q, CHECKED, EPISODES)?, now)?;
+            }
+            match known {
+                Knowing::Yes(a) => {
+                    kind = Kind::AskMemory;
+                    t.knows = Some(true);
+                    t.answer = Some(a);
+                }
+                // Whatever else it looked like, it was about them. Guessing would be a lie.
+                Knowing::No if !matches!(kind, Kind::Advice | Kind::Sad | Kind::Joke) => {
+                    kind = Kind::AskMemory;
+                    t.knows = Some(false);
+                }
+                Knowing::No => {}
+            }
+        }
+        t.kind = kind.key();
 
         let mut i = appraise::impact(kind, t.strength, &mood);
         if appraise::has_nickname(text) && kind != Kind::Nickname {
@@ -342,6 +360,9 @@ impl Mind {
         let mut notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
         for (_, l) in &lately_hers {
             notes.push_str(&format!("\n{l}"));
+        }
+        if duty.new_here() && !matches!(kind, Kind::Sad | Kind::Crisis) {
+            notes.push_str(&format!("\n{}", voice::JUST_MET));
         }
         if !own_word.is_empty() {
             notes.push_str(&format!("\n{own_word}"));

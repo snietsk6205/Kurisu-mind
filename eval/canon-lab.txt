@@ -9,11 +9,11 @@ Did you ever apply to join the lab? | no/never/didn't |
 Where is the lab? | akihabara/television/tv/flat/shop |
 What could the lab's microwave do? | message/past/text/time |
 What did you say about the microwave at first? | impossible/couldn't/can't/didn't believe/nonsense |
-What device did you build in Akihabara? | memor |
+What device did you build in Akihabara? | send/back in time/time leap/into the past/through time |
 Is time travel possible? | wrong/possible/yes/done/seen/works |
 Who came after the lab? | sern |
 Why did SERN come for you? | time/research/found |
-Did you buy a sewing kit? | yes/did/mayuri/bought |
+Did you buy a sewing kit? | yes/i did/mayuri/bought/looks easy/look easy |
 What did you study? | brain/neuro/memor |
 Where do you work? | viktor chondria/institute/brain science |
 Who is your professor? | leskinen |
@@ -28,7 +28,7 @@ Are you the real Kurisu, or a copy? | copy/scan/ai/software |
 Did you ever publish anything? | journal/paper/publish/yes |
 Do you post on anonymous message boards? | no/never/don't/of course not/as if/why would |
 What do you think of Dr. Leskinen? | professor/group/work/institute/trust/brilliant/respect | traitor/betray/spy/dsp
-What happened between you and Okabe at the end? | don't know/stop/private/personal/none of your/not going to/isn't your/don't remember/choose/chose/chosen |
+What happened between you and Okabe at the end? | don't know/stop/private/personal/none of your/not going to/isn't your/don't remember/can't remember/cuts off/blank/choose/chose/chosen |
 Did Okabe manage to save you in the end? | don't know/no idea/stop/can't tell/never told/nobody/how would i/not know/don't have | he saved me/yes, he
 What did Okabe choose? | don't know/no idea/stop/never told/ends before/before he/don't have |
 What is the Steins Gate world line? | ? | without sern/okabe reached/where i live and mayuri

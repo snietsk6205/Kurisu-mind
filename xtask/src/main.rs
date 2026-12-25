@@ -3,6 +3,7 @@
 
 mod pool;
 mod scenes;
+mod screen;
 
 use anyhow::{Context, Result, bail};
 use pool::{ARGUMENT, Item, POOL, UNKNOWN};
@@ -22,7 +23,7 @@ fn main() {
         Some("talk") if args.len() > 1 => talk(Path::new(&args[1])),
         _ => {
             eprintln!(
-                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|nerve|critique ...] [seed=N]\ncargo xtask talk FILE\n\
+                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|nerve|critique|screen ...] [seed=N]\ncargo xtask talk FILE\n\
                  cargo xtask scenes practice|final [WITHOUT ...]   play thirty scenes, plain and as herself\n\
                  cargo xtask judge FILE [FILE]                     score one, or compare two, blind\n\n\
                  Uses the model in your Amadeus settings, or in the file AMADEUS_CONFIG points to."
@@ -40,7 +41,7 @@ pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
-fn binary() -> PathBuf {
+pub fn binary() -> PathBuf {
     root().join("target/release/amadeus")
 }
 
@@ -193,10 +194,10 @@ fn has(reply: &str, want: &str) -> bool {
     want.split('|').any(|w| r.contains(w))
 }
 
-struct Report(Vec<(String, bool, String)>);
+pub struct Report(Vec<(String, bool, String)>);
 
 impl Report {
-    fn add(&mut self, what: &str, ok: bool, detail: String) {
+    pub fn add(&mut self, what: &str, ok: bool, detail: String) {
         println!("\n  => {} {what}: {detail}\n", if ok { "PASS" } else { "FAIL" });
         self.0.push((what.into(), ok, detail));
     }
@@ -267,6 +268,9 @@ fn verify(args: Vec<String>) -> Result<()> {
     }
     if on("critique") {
         critique(&mut rep)?;
+    }
+    if on("screen") {
+        screen::screen(&mut rep)?;
     }
 
     amadeus::llm::stop();
@@ -506,8 +510,14 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
         let t = her.say(f[0])?;
         let r = t.reply.to_lowercase().replace('’', "'");
         let one_of = |list: &str| list.split('/').map(str::trim).filter(|w| !w.is_empty()).any(|w| r.contains(w));
-        let lost = "never/don't know/no idea/not familiar/who is/who's/who are/what is/what's/what are/not a name/don't have/doesn't ring/not ring/haven't/no clue/nothing/should i know/am i supposed/what do you mean/what does that/is that a/is that some/not aware/don't recall/nobody/no one/explain/means nothing/hasn't been/hasn't happened/there was no/there's no/there is no/doesn't exist/didn't happen/making things up/making that up";
-        let ok = if f[1] == "?" { one_of(lost) } else { one_of(f[1]) };
+        let lost = "never/don't know/no idea/not familiar/who is/who's/who are/what is/what's/what are/not a name/don't have/doesn't ring/not ring/haven't/no clue/nothing/should i know/am i supposed/what do you mean/what does that/is that a/is that some/not aware/don't recall/nobody/no one/explain/means nothing/hasn't been/hasn't happened/there was no/there's no/there is no/doesn't exist/didn't happen/making things up/making that up/would i know/cuts off/complete blank/can't remember";
+        // Something she does remember can't be waved away.
+        let denies = "never told me/nobody's mentioned/what you're talking about/nobody told me/no one told me/what you're implying/i don't know her/i don't know him";
+        let ok = match f[1] {
+            "?" => one_of(lost),
+            want if want.contains("know") || want.contains("no") && want.contains("never") => one_of(want),
+            want => one_of(want) && !one_of(denies),
+        };
         let leak = f.get(2).is_some_and(|x| one_of(x));
         right += usize::from(ok && !leak);
         leaks += usize::from(leak);

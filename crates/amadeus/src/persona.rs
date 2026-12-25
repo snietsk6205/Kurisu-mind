@@ -76,13 +76,21 @@ pub fn leak(line: Line, sentence: &str, told: &str) -> Option<String> {
 /// Ordinary words that also matter in the story, like "microwave", don't count.
 pub fn unheard(line: Line, heard: &str, earlier: &str) -> Option<String> {
     static NAMES: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^(steins|stratfor|kagari|world war|okabe|rintar|hououin|kyou?ma|mayuri|mayushii|hashida|daru$|suzuha|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|d-?mail|time leap|world ?line|reading steiner)").unwrap()
+        Regex::new(r"(?i)^(steins|stratfor|kagari|world war|okabe|rintar|hououin|kyou?ma|mayuri|mayushii|hashida|daru$|suzuha|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|d-?mail|time leap|world ?line|reading steiner|sern$)").unwrap()
     });
     let earlier = earlier.to_lowercase();
     LATER[line as usize]
         .find_iter(heard)
         .map(|m| m.as_str().to_string())
         .find(|m| NAMES.is_match(m) && !earlier.contains(&m.to_lowercase()))
+}
+
+/// What a name like that does to her.
+pub fn blank_look(name: &str) -> String {
+    if name.eq_ignore_ascii_case("sern") {
+        return "You know SERN as the big particle physics laboratory in Europe, from papers. You know of no secrets there and nothing about time travel. Say so.".into();
+    }
+    format!("You have never heard of \"{name}\". Say that it means nothing to you. Don't explain it and don't guess what or who it is.")
 }
 
 /// `- memory` is something she'd say, `! memory` is something she'd rather hide.

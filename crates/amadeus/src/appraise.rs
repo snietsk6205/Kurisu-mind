@@ -119,6 +119,12 @@ re!(
 );
 
 /// The fast path: only what a rule can be sure of.
+/// Are they in the sentence themselves?
+pub fn first_person(text: &str) -> bool {
+    static ME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(i|i'?m|i'?ve|i'?d|my|mine|me|myself)\b").unwrap());
+    ME.is_match(&text.replace('’', "'"))
+}
+
 pub fn reflex(text: &str) -> Option<Kind> {
     if CRISIS.is_match(text) {
         return Some(Kind::Crisis);

@@ -246,13 +246,15 @@ pub enum Knowing {
 
 const OWN: &str = "\
 You look through Makise Kurisu's memories for her. You never guess. Someone has written to her. Fill in the JSON:
-asks_for: \"her_life\" if they ask for a fact about her, her work, or people, places and events in her life. \"other\" for opinions, tastes, feelings, small talk and questions about how the world works.
+asks_for: \"her_life\" if they ask for a fact about her, what she is, her work, or people, places and events in her life. \"other\" for opinions, tastes, feelings, small talk and questions about how the world works.
 memory: the number of the one memory that answers it, in any wording, or 0 if none does.
 answer: a few words with the answer, taken from that memory, or empty.";
 
 pub enum Own {
     /// Which memory it was, and what it says about this.
     Yes(usize, String),
+    /// Not asked for directly, but this memory is about it.
+    Near(usize),
     /// A fact about her life that she has no memory of.
     Blank,
     Other,
@@ -277,7 +279,7 @@ pub fn own(model: &dyn Model, question: &str, context: &str, memories: &[(String
     let n = v["memory"].as_u64().unwrap_or(0) as usize;
     let answer = v["answer"].as_str().unwrap_or("").trim().to_string();
     if v["asks_for"] != "her_life" {
-        return Ok(Own::Other);
+        return Ok(if n == 0 || n > memories.len() { Own::Other } else { Own::Near(n - 1) });
     }
     if n == 0 || n > memories.len() || answer.is_empty() {
         return Ok(Own::Blank);
@@ -319,6 +321,10 @@ pub fn check(model: &dyn Model, question: &str, context: &str, notes: &[Remember
     let grounded = fresh.iter().filter(|w| there.contains(**w)).count();
     if !fresh.is_empty() && grounded * 2 < fresh.len() {
         return Ok(Knowing::No);
+    }
+    // It pointed at the right note and then repeated the question. The note has the answer.
+    if fresh.is_empty() || answer.ends_with('?') {
+        return Ok(Knowing::Yes(notes[n - 1].text.clone()));
     }
     Ok(Knowing::Yes(answer))
 }

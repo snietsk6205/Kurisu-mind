@@ -40,6 +40,20 @@ impl Ears {
 
     /// Speech at 16 kHz in, words out. Without a language, Whisper works it out.
     pub fn write_down(&mut self, audio: &[f32], language: Option<&str>) -> Result<String> {
+        // It normally works through 30 seconds however little was said. 50 steps are a second.
+        // With less room it's many times faster, but sometimes goes on past the end and says
+        // things again. Then it gets the full 30 seconds.
+        let steps = audio.len() * 50 / RATE as usize + 200;
+        if steps < 1500 {
+            let quick = self.attempt(audio, language, steps as i32)?;
+            if !echoes(&quick) {
+                return Ok(quick);
+            }
+        }
+        Ok(once(&self.attempt(audio, language, 0)?).to_string())
+    }
+
+    fn attempt(&mut self, audio: &[f32], language: Option<&str>, steps: i32) -> Result<String> {
         // Whisper needs at least a second.
         let mut a = audio.to_vec();
         a.resize(a.len().max(RATE as usize * 5 / 4), 0.0);
@@ -47,9 +61,7 @@ impl Ears {
         p.set_n_threads(self.threads);
         p.set_language(Some(language.unwrap_or("auto")));
         p.set_no_context(true);
-        // It normally works through 30 seconds however little was said. 50 steps are a second.
-        let steps = a.len() * 50 / RATE as usize + 200;
-        p.set_audio_ctx(if steps < 1500 { steps as i32 } else { 0 });
+        p.set_audio_ctx(steps);
         p.set_suppress_nst(true);
         p.set_print_progress(false);
         p.set_print_realtime(false);
@@ -58,14 +70,20 @@ impl Ears {
         let mut s = String::new();
         for seg in self.state.as_iter() {
             // Silence makes Whisper invent subtitles credits, so doubtful parts are left out.
-            // With a short window it sometimes goes on past the end and says it all again.
             let begins = seg.start_timestamp() as usize * RATE as usize / 100;
             if seg.no_speech_probability() < 0.6 && begins < audio.len() {
                 s.push_str(&seg.to_str_lossy()?);
             }
         }
-        Ok(once(s.trim()).to_string())
+        Ok(s.trim().to_string())
     }
+}
+
+/// Does it end with something that was already there, eight letters or more?
+fn echoes(s: &str) -> bool {
+    let c: Vec<char> = s.chars().filter(|c| c.is_alphanumeric()).collect();
+    let n = c.len();
+    n >= 16 && c[..n - 8].windows(8).any(|w| w == &c[n - 8..])
 }
 
 /// A whole sentence heard twice in a row, letter for letter, was said once.
@@ -112,6 +130,8 @@ mod tests {
         assert_eq!(once("17×23は391です。17×23は391です。"), "17×23は391です。");
         assert_eq!(once("I told you already. I told you already."), "I told you already.");
         assert_eq!(once("no no"), "no no");
+        assert!(echoes("ちっ、いいですよ。明日考えましょう。いいですよ。明日考えましょう。"));
+        assert!(!echoes("I know what you mean, and I still think you're wrong."));
         assert_eq!(once("I know what you mean."), "I know what you mean.");
     }
 

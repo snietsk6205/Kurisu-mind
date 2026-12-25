@@ -155,11 +155,15 @@ fn plain(fact: &str, today: &str) -> String {
     let bare = WRAP.replace(fact, "");
     let bare = DATED.replace(&bare, "$1 $2");
     // "... is learning the harp on 25 December 2026": the date it was written, not a fact.
-    let bare = bare.trim_end_matches('.');
-    let bare = match bare.strip_suffix(today).filter(|_| !today.is_empty()).and_then(|b| b.strip_suffix(" on ")) {
-        Some(b) if !b.contains(" died") && !b.contains(" born") => format!("{b}."),
-        _ if bare.is_empty() => String::new(),
-        _ => format!("{bare}."),
+    static TODAY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r",? (?:on|as of) (?:(\d{1,2}) (\w+) (\d{4})|(\w+) (\d{1,2}), (\d{4}))\.?$").unwrap());
+    let same_day = |c: &regex::Captures| {
+        let g = |i: usize| c.get(i).map_or("", |m| m.as_str());
+        format!("{}{} {}{} {}{}", g(1), g(5), g(2), g(4), g(3), g(6)) == today
+    };
+    let bare = match TODAY.captures(&bare) {
+        Some(c) if same_day(&c) && !bare.contains(" died") && !bare.contains(" born") => format!("{}.", &bare[..c.get(0).unwrap().start()]),
+        _ => bare.to_string(),
     };
     let mut c = bare.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
@@ -240,6 +244,7 @@ mod tests {
             assert_eq!(plain(a, ""), b);
         }
         assert_eq!(plain("The user is learning the harp on 25 December 2026.", "25 December 2026"), "The user is learning the harp.");
+        assert_eq!(plain("Sam is in year two of law as of December 25, 2026.", "25 December 2026"), "Sam is in year two of law.");
         assert_eq!(plain("Sam's exam is on 3 May 2027.", "25 December 2026"), "Sam's exam is on 3 May 2027.");
     }
 

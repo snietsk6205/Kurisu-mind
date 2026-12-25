@@ -192,7 +192,7 @@ fn open(cfg: &Config, mind: Mind, model: String) -> Result<()> {
 fn call(cfg: &Config) -> Result<()> {
     let Some(line) = cfg.line()?.filter(|_| cfg.calls) else { return Ok(()) };
     let store = Store::open(&cfg.db(line))?;
-    let now = chrono::Local::now().timestamp();
+    let now = amadeus::mind::clock();
     let running = store.meta("alive")?.and_then(|s| s.parse::<i64>().ok()).is_some_and(|t| now - t < 90)
         && store.meta("closed")?.as_deref() == Some("no");
     if !running && Mind::wants_to_call(&store, now)? {

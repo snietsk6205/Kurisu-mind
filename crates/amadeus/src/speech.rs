@@ -220,6 +220,30 @@ impl Speaker {
 }
 
 /// The spelling the model was trained on.
+/// Names the voice reads wrongly from their characters, by sound.
+pub fn names(s: &str) -> String {
+    [
+        ("牧瀬", "まきせ"),
+        ("紅莉栖", "クリス"),
+        ("岡部", "おかべ"),
+        ("倫太郎", "りんたろう"),
+        ("椎名", "しいな"),
+        ("橋田", "はしだ"),
+        ("比屋定", "ひやじょう"),
+        ("真帆", "まほ"),
+        ("漆原", "うるしばら"),
+        ("天王寺", "てんのうじ"),
+        ("桐生", "きりゅう"),
+        ("萌郁", "もえか"),
+        ("阿万音", "あまね"),
+        ("鈴羽", "すずは"),
+        ("秋葉原", "あきはばら"),
+        ("世界線", "せかいせん"),
+    ]
+    .iter()
+    .fold(s.to_string(), |s, (a, b)| s.replace(a, b))
+}
+
 fn tidy(s: &str) -> String {
     let s: String = s
         .chars()
@@ -230,7 +254,7 @@ fn tidy(s: &str) -> String {
             c => c,
         })
         .collect();
-    let s: String = s.trim().nfkc().collect();
+    let s: String = names(s.trim()).nfkc().collect();
     s.replace("...", "…").replace("..", "…")
 }
 

@@ -115,11 +115,12 @@ re!(REF, r"\b(emergency|crisis|helpline|hotline|988|999|112|911)\b");
 re!(IS_AI, r"\b(ai|software|program|a scan|artificial)\b");
 re!(
     BACK,
-    r"\b(you'?re|you are|back) (back|again)\b|\b(oh|hm+|it'?s),? you( again)?[.?!,]|\bwelcome back\b|\bthis time\b|\bas (usual|always)\b|\bstill (up|here|awake)\b"
+    r"\b(you'?re|you are|back) (back|again)\b|\b(oh|hm+|it'?s),? you( again)?[.?!,]|\byou again\b|\bevery time (we|you)\b|\bwelcome back\b|\bthis time\b|\bas (usual|always)\b|\bstill (up|here|awake)\b"
 );
+re!(UNLESS, r"\bunless\b");
 re!(
     TIC,
-    r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
+    r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|are you trying to|what makes you ask|why do you (need|care|even)|where did you even hear|what's (with|this with)|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
 );
 re!(
     ADMITS,
@@ -173,12 +174,14 @@ pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> 
             "Take the one where praise throws her off: she stumbles or denies it, and something sincere slips out."
         }
         Some(Kind::Nickname | Kind::Insult) => "Take the one with the most bite that goes after their exact words.",
+        Some(Kind::Goodbye) => "Take the one that lets them go with something dry. Rule out sulking.",
         Some(Kind::Joke) => "Take the one that plays along and tops the joke.",
         Some(Kind::GoodNews) => "Take the one that's really glad for them, badly hidden.",
         _ => "Take the one with the most curiosity or cheek.",
     };
+    let met = if d.new_here() { "They've only just met: rule out any line that pretends otherwise. " } else { "" };
     let ask = format!(
-        "Message to her: {}\n\n{}\n\n{care} Say in under twelve words what the best one does. Then, on the last line, only its number.",
+        "Message to her: {}\n\n{}\n\n{met}{care} Say in under twelve words what the best one does. Then, on the last line, only its number.",
         d.heard,
         list.join("\n")
     );
@@ -187,6 +190,13 @@ pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> 
     let n = raw.lines().rev().find_map(|l| l.chars().find_map(|c| c.to_digit(10))).unwrap_or(1) as usize;
     Ok(n.clamp(1, drafts.len()) - 1)
 }
+
+/// Someone is new until she has answered them this often.
+const NEW: usize = 3;
+
+/// Nearly every example has the ease of an old argument. With a stranger that reads as
+/// hostility, or as a past they don't have.
+pub const JUST_MET: &str = "You and this person have only just met, so there's no \"again\" and no shared past. You're dry and curious with them, and only sharp if they've earned it.";
 
 /// What this reply must do, beyond sounding right.
 #[derive(Debug, Clone, Default)]
@@ -210,6 +220,11 @@ pub struct Duty {
 }
 
 impl Duty {
+    /// Have they only just met?
+    pub fn new_here(&self) -> bool {
+        self.said.len() < NEW
+    }
+
     /// These replies are checked whole before anything is shown.
     pub fn careful(&self) -> bool {
         self.sum.is_some()
@@ -284,6 +299,10 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
     }
     if d.said.iter().any(|s| shares_run(sentence, s, 5)) {
         out.push("you already said that earlier in this chat".into());
+    }
+    // Every reply with an "unless" in it is a habit, not a voice.
+    if UNLESS.is_match(sentence) && d.said.iter().rev().take(5).any(|s| UNLESS.is_match(s)) {
+        out.push("no \"unless\" this time".into());
     }
     if first && stale_opening(sentence, d) {
         out.push(format!("don't open with \"{}\" again", opening(sentence)));
@@ -414,7 +433,7 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if d.kind == Some(Kind::Crisis) && !REF.is_match(reply) {
         out.push("ask them to contact emergency services or a crisis line now".into());
     }
-    if d.said.is_empty() && BACK.is_match(reply) {
+    if d.new_here() && BACK.is_match(reply) {
         out.push("you've never talked to this person before".into());
     }
     // Once is suspicion. Every time is a tic.
@@ -491,10 +510,11 @@ mod tests {
     #[test]
     fn a_stranger_is_not_greeted_like_an_old_friend() {
         let new = Duty::default();
-        let known = Duty { said: vec!["Fine.".into()], ..Duty::default() };
+        let known = Duty { said: vec!["Fine.".into(); NEW], ..Duty::default() };
         let line = "You're back. And why do I feel like you're up to something?";
         assert!(!whole_faults(line, &new).is_empty());
         assert!(whole_faults(line, &known).is_empty());
+        assert!(!whole_faults("You again? What now?", &new).is_empty());
         assert!(whole_faults("Hello. Do I know you?", &new).is_empty());
     }
 

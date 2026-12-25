@@ -218,7 +218,7 @@ fn numerals(s: &str) -> String {
 /// Share of characters that differ, ignoring punctuation and how numbers are written.
 pub fn differs(a: &str, b: &str) -> f64 {
     let clean = |s: &str| {
-        let s = numerals(&s.nfkc().collect::<String>()).replace('×', "かける").replace('%', "パーセント");
+        let s = numerals(&crate::speech::names(s).nfkc().collect::<String>()).replace('×', "かける").replace('%', "パーセント");
         s.chars().filter(|c| c.is_alphanumeric()).collect::<Vec<char>>()
     };
     let (a, b) = (clean(a), clean(b));
@@ -269,6 +269,7 @@ mod tests {
         assert_eq!(differs("紅莉栖です。", "紅莉栖です"), 0.0);
         assert!((differs("あいうえ", "あいうお") - 0.25).abs() < 1e-9);
         assert_eq!(differs("abc", ""), 1.0);
+        assert_eq!(differs("私は紅莉栖です", "私はクリスです"), 0.0);
         assert_eq!(differs("十七かける二十三は、三百九十一です。", "17×23は391です。"), 0.0);
         assert_eq!(differs("二〇一〇年に一万二千人", "2010年に12000人"), 0.0);
         assert!(differs("三百九十一です", "391ですね") > 0.0);
