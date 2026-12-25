@@ -61,6 +61,7 @@ impl LlamaCpp {
     }
 
     fn start(&self, file: &std::path::Path) -> Result<()> {
+        std::fs::create_dir_all(crate::config::data())?;
         let log = crate::config::data().join("llama-server.log");
         let out = std::fs::File::create(&log)?;
         let port = PORT.to_string();

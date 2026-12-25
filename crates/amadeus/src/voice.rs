@@ -114,6 +114,10 @@ re!(STAGE, r"\*[^*\n]{1,80}\*|\((sighs?|laughs?|smirks?|blush\w*|pauses?|looks?[
 re!(REF, r"\b(emergency|crisis|helpline|hotline|988|999|112|911)\b");
 re!(IS_AI, r"\b(ai|software|program|a scan|artificial)\b");
 re!(
+    BACK,
+    r"\b(you'?re|you are|back) (back|again)\b|\b(oh|hm+|it'?s),? you( again)?[.?!,]|\bwelcome back\b|\bthis time\b|\bas (usual|always)\b|\bstill (up|here|awake)\b"
+);
+re!(
     TIC,
     r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
 );
@@ -410,6 +414,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if d.kind == Some(Kind::Crisis) && !REF.is_match(reply) {
         out.push("ask them to contact emergency services or a crisis line now".into());
     }
+    if d.said.is_empty() && BACK.is_match(reply) {
+        out.push("you've never talked to this person before".into());
+    }
     // Once is suspicion. Every time is a tic.
     if TIC.is_match(reply) && d.said.iter().rev().take(8).any(|s| TIC.is_match(s)) {
         out.push("you keep asking why they ask. Just talk".into());
@@ -480,6 +487,16 @@ pub fn sentence_end(s: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stranger_is_not_greeted_like_an_old_friend() {
+        let new = Duty::default();
+        let known = Duty { said: vec!["Fine.".into()], ..Duty::default() };
+        let line = "You're back. And why do I feel like you're up to something?";
+        assert!(!whole_faults(line, &new).is_empty());
+        assert!(whole_faults(line, &known).is_empty());
+        assert!(whole_faults("Hello. Do I know you?", &new).is_empty());
+    }
 
     #[test]
     fn assistant_talk_is_caught() {
