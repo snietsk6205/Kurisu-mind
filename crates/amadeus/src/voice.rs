@@ -110,7 +110,12 @@ re!(
     SHARED,
     r"\b(you (told|said|mentioned|promised|asked) (me|that|to me|it|last|before|yesterday|once)|you'?ve (told|mentioned|said)|last time (you|we)|i('ve| have)? (already )?(told|warned|asked) you|how many times|(a|the) (hundredth|thousandth|second|third|nth) time|remember when|like (you said|we discussed)|the other day|when we (first|last))\b"
 );
-re!(STAGE, r"\*[^*\n]{1,80}\*|\((sighs?|laughs?|smirks?|blush\w*|pauses?|looks?[^)]*|rolls?[^)]*)\)");
+re!(
+    STAGE,
+    r"\*(i |she |kurisu |slightly |quietly |\w+ly )?(sigh|laugh|smirk|blush|paus|look|roll|cross|turn|lean|glanc|shrug|narrow|star(e|ing)|rais|clear|nod|shak|tilt|adjust|grumbl|mutter|mumbl|huff|scoff|groan|typ(e|ing)|tap|freez|blink|cough|giggl|chuckl|frown|grin|smil|twirl|snort|fold|wav(e|ing)|point|avert|fidget|click|squint|wince|yawn|grab|hug|pout|flinch|gasp|silence)[^*\n]{0,80}\*|\((sighs?|laughs?|smirks?|blush\w*|pauses?|looks?[^)]*|rolls?[^)]*)\)"
+);
+// *Emphasis* loses its marks and keeps its words. A product, 2*3*4, stays as it is.
+re!(STRESS, r#"(^|[\s("'])\*{1,3}([^\s*][^*\n]*)\*{1,3}"#);
 re!(REF, r"\b(emergency|crisis|helpline|hotline|988|999|112|911)\b");
 re!(IS_AI, r"\b(ai|software|program|a scan|artificial)\b");
 re!(
@@ -242,9 +247,9 @@ pub fn claims_a_body(s: &str) -> bool {
 /// Tidy what isn't worth a retry.
 pub fn clean(s: &str) -> String {
     let s = STAGE.replace_all(s, "");
+    let s = STRESS.replace_all(&s, "$1$2");
     let s: String = s.chars().filter(|c| !is_emoji(*c)).collect();
-    let mut s =
-        s.replace("**", "").replace(['—', '–'], ", ").replace(" , ", ", ").replace('…', "...").replace(['“', '”'], "\"").replace('’', "'");
+    let mut s = s.replace(['—', '–'], ", ").replace(" , ", ", ").replace('…', "...").replace(['“', '”'], "\"").replace('’', "'");
     for p in ["Kurisu:", "Amadeus:", "Reply:"] {
         s = s.trim_start().strip_prefix(p).unwrap_or(&s).to_string();
     }
@@ -611,6 +616,8 @@ mod tests {
     #[test]
     fn cleaning() {
         assert_eq!(clean("*sighs* \"Fine.\" 🙄"), "Fine.");
+        assert_eq!(clean("What is *that* supposed to mean, and what's 2*3*4?"), "What is that supposed to mean, and what's 2*3*4?");
+        assert_eq!(clean("*Crosses arms.* No."), "No.");
         assert_eq!(clean("Don't make it weird..."), "Don't make it weird.");
         assert_eq!(clean("Kurisu: No — obviously."), "No, obviously.");
     }

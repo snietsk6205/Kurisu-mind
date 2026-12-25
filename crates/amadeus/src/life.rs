@@ -149,7 +149,7 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
         Msg::user(format!(
             "The question you keep coming back to: {}\nYour view so far: {}\nEarlier pages:\n{past}\n\n{read}\n\n\
              problem: the weakest point in the paper, or in your own argument.\n\
-             note: today's page, without a date or a heading. One idea of your own that follows, and how you'd test it. Don't repeat an earlier page.\n\
+             note: today's page in under 60 words, without a date or a heading. One idea of your own that follows, and how you'd test it. Don't repeat an earlier page.\n\
              changed: true only if this gives you a real reason to change your view.\n\
              view: your view now, in one sentence. The same sentence if nothing changed.\n\
              because: what moved you, or why it didn't.\n\
@@ -162,7 +162,7 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
         )),
     ];
     let v = ask_json(model, &Ask { messages, temperature: 0.8, max_tokens: 700, schema: Some(schema), lane: Lane::Other })?;
-    let s = |k: &str| voice::clean(v[k].as_str().unwrap_or(""));
+    let s = |k: &str| whole(&voice::clean(v[k].as_str().unwrap_or("")));
     let told = format!("{} {}", paper.map_or("", |p| &p.title), paper.map_or("", |p| &p.abstr));
     let mine = |t: &str| !t.is_empty() && !voice::claims_a_body(t) && persona::leak(line, t, &told).is_none();
     // Numbers she couldn't have got from the paper are made up.
@@ -205,6 +205,14 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
         store.add_item(&item("news", g.topic, s("remark"), false))?;
     }
     Ok(())
+}
+
+/// Up to the last sentence she finished.
+fn whole(s: &str) -> String {
+    match s.rfind(['.', '!', '?']) {
+        Some(i) if i + 1 < s.trim_end().len() && i > 40 && !s.ends_with(['"', ')']) => s[..=i].to_string(),
+        _ => s.to_string(),
+    }
 }
 
 /// A dream after sleep: two memories that don't belong together.

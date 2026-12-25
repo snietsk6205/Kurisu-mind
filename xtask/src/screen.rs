@@ -2,6 +2,7 @@
 //! stand in for the loudspeaker and the microphone. Everything printed is what was on it.
 
 use crate::{Her, Report, binary, fresh_home};
+use amadeus::store::Store;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -243,11 +244,17 @@ pub fn screen(rep: &mut Report) -> Result<()> {
         ring = look()?;
     }
     show("she calls", &ring);
-    let before = hers(&ring);
+    // The popup hides part of the chat, so her last line comes from her memory file.
+    let store = Store::open(&home.join("memory-amadeus.db"))?;
+    let last = || -> Result<(i64, String)> { Ok(store.recent(1)?.pop().map_or((0, String::new()), |m| (m.id, m.text))) };
+    let before = last()?.0;
     key(&["Enter"])?;
-    until(900, |s| !hers(s).is_empty() && hers(s) != before)?;
+    let began = Instant::now();
+    while last()?.0 == before && began.elapsed() < Duration::from_secs(900) {
+        std::thread::sleep(Duration::from_millis(300));
+    }
     watch()?;
-    let said = hers(&look()?);
+    let (id, said) = last()?;
     println!("  she says: {said}");
     write("/notebook")?;
     // Every page is dated, and starts with the question it's about.
@@ -257,7 +264,7 @@ pub fn screen(rep: &mut Report) -> Result<()> {
     close()?;
     rep.add(
         "calls, with a notification",
-        o.success() && note.contains("calling") && ring.contains("incoming call") && said.len() > 10 && said != before,
+        o.success() && note.contains("calling") && ring.contains("incoming call") && said.len() > 10 && id != before,
         String::new(),
     );
     rep.add("shows her notebook", dated.is_match(&book), String::new());

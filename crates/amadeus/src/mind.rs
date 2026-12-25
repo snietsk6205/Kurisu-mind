@@ -455,7 +455,10 @@ impl Mind {
         let news = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told);
         let mood = self.mood()?;
         let mut why = vec![self.scene(&self.who(), &mood, &[], now)];
-        why.append(&mut self.noticed);
+        // With news to tell, whatever else she noticed can wait until they talk.
+        if news.is_none() {
+            why.append(&mut self.noticed);
+        }
         why.push(match &news {
             Some(n) => format!("You're the one calling them, because of something from your own work: {} Open with it in your own words, as if you'd nearly not called.", n.text),
             None => "You're the one calling them, for no reason you'd admit to. Give a bad excuse.".into(),
