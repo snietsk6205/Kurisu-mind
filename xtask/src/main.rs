@@ -578,7 +578,7 @@ fn nerve(rep: &mut Report) -> Result<()> {
     println!("\n== 10. A mind of her own");
     let home = fresh_home("nerve")?;
     let mut her = Her::wake_as("amadeus", 0, &home)?;
-    let mut ask = |her: &mut Her, m: &str| -> Result<Turn> {
+    let ask = |her: &mut Her, m: &str| -> Result<Turn> {
         let t = her.say(m)?;
         println!("  them: {m}\n  KURISU: {}", t.reply);
         Ok(t)
