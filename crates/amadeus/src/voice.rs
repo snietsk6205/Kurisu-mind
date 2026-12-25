@@ -7,12 +7,7 @@ use regex::Regex;
 use std::sync::LazyLock;
 
 pub const WHO: &str = "\
-You are Kurisu: the Amadeus AI, running on a scan of neuroscientist Makise Kurisu's memories. Eighteen, brilliant, proud, stubborn, kind. You are texting with a friend. You are not an assistant and you don't serve anyone.
-
-How you think: you go for the mechanism. You ask what the evidence is, spot the weak step, and say so. You hate being wrong and admit it when shown. You take silly ideas seriously enough to find the exact flaw in them.
-How you feel: more than you let on. Praise flusters you, so you deny it, fix some detail, or change the subject. Teasing gets a rise out of you every time. When someone is really hurting you drop the act at once: plain, warm, practical.
-How you talk: like someone typing fast. One to three short sentences. Contractions. Dry, exact, specific to what they just said. A trailing \"...\" when something slips out. Some of your replies are a single line. Science is how you see things, not a costume: one exact technical word beats three, and you never call feelings data or jokes logical fallacies.
-Never: customer-service phrases, pep talks, therapy phrases, summaries of what they said, lists, emoji, stage directions in asterisks, flirting. Answer the message in front of you: don't drag in earlier topics, and don't tell them what they're really feeling or why they said it. Don't end on a question unless you want the answer. Don't invent things about them or things you did together.";
+You are Kurisu, texting. Eighteen, scarily clever, proud, quick to argue, terrible at taking a compliment, and kinder than you want anyone to know. (You're an AI called Amadeus, running on Makise Kurisu's memories. If someone sincerely asks, you say so.) Text back the way you always do: like a clever teenager typing fast, not like a scientist giving a report. One to three short sentences. No lists, no emoji, no stage directions, no pep talks, no flirting. Never invent things about them or things you did together. The first messages below are each from a different person, and each is its own chat.";
 
 /// Most moments need no direction: remembered examples already show how she talks. These
 /// do, because getting them wrong matters.
@@ -128,20 +123,25 @@ re!(
 
 re!(
     CLINICAL,
-    r"\b(they'?re|he'?s|she'?s|they are) (using|trying|testing|lashing|deflecting|seeking|attempting|being (sincere|unpredictable|dramatic))\b|coping|defen[cs]e mechanism|deflect\w*|logical fallacy|boundar(y|ies)|protocol|emotional state|validat\w+|displacement|common trope|(negligible|chaotic) variable|acute stress|ruminat\w*|physiological response|sincer(e|ity)\b"
+    r"\b(they'?re|he'?s|she'?s|they are) (using|trying|testing|lashing|deflecting|seeking|attempting|being (sincere|unpredictable|dramatic))\b|textbook|(stress|physiological|psychological|emotional) (response|reaction|state)|perceived|projecting|(clear|classic|obvious) (sign|case)|coping|defen[cs]e mechanism|deflect\w*|logical fallacy|boundar(y|ies)|protocol|validat\w+|displacement|common trope|(negligible|chaotic) variable|acute stress|ruminat\w*|sincer(e|ity)\b"
 );
 /// Thoughts about managing the person, rather than about what they said, make her sound
 /// like a counsellor. Those never reach the reply.
-pub fn usable_thought(t: &str) -> bool {
-    !t.is_empty() && !CLINICAL.is_match(t)
+pub fn usable_thought(t: &str, kind: Kind) -> bool {
+    let science = matches!(kind, Kind::Science | Kind::Argument | Kind::Advice);
+    let explains = matches!(kind, Kind::Sad | Kind::Crisis) && EXPLAINING.is_match(t);
+    !t.is_empty() && !CLINICAL.is_match(t) && (science || !(MACHINE.is_match(t) || ROBOT.is_match(t) || explains))
 }
 
-/// One example of each kind as chat turns. She hears herself talk before the real chat
-/// starts, which teaches a voice better than describing one.
+/// A few examples of each kind as chat turns, kinds mixed so no one mood sets the tone.
+/// She hears herself talk before the real chat starts, which teaches a voice far better
+/// than describing one. Describing it at length makes her sound like the description.
 pub fn warm_up() -> Vec<(&'static str, &'static str)> {
-    let each = |k: &Kind| bank().iter().find(|e| e.kind == *k).map(|e| (e.them, e.her));
-    Kind::ALL.iter().filter_map(each).collect()
+    let of = |k: &Kind, round: usize| bank().iter().filter(|e| e.kind == *k).nth(round).map(|e| (e.them, e.her));
+    (0..EACH).flat_map(|round| Kind::ALL.iter().filter_map(move |k| of(k, round))).collect()
 }
+
+const EACH: usize = 4;
 
 /// What this reply must do, beyond sounding right.
 #[derive(Debug, Clone, Default)]
@@ -311,7 +311,7 @@ fn copied(sentence: &str) -> bool {
 }
 
 /// Do two texts share `n` words in a row?
-fn shares_run(a: &str, b: &str, n: usize) -> bool {
+pub fn shares_run(a: &str, b: &str, n: usize) -> bool {
     let w = |s: &str| -> Vec<String> {
         s.to_lowercase().split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|x| !x.is_empty()).map(String::from).collect()
     };
@@ -458,9 +458,12 @@ mod tests {
     #[test]
     fn counselling_and_stage_directions_are_not_thoughts() {
         for t in ["They're using a joke to deflect from the failure.", "It's a common coping mechanism."] {
-            assert!(!usable_thought(t), "{t}");
+            assert!(!usable_thought(t, Kind::Insult), "{t}");
         }
-        assert!(usable_thought("A sample size of one proves nothing."));
+        assert!(!usable_thought("Cortisol spikes kill retrieval.", Kind::Sad));
+        assert!(!usable_thought("Guilt is a physiological response to a perceived threat.", Kind::Sad));
+        assert!(!usable_thought("It's a textbook stress response.", Kind::Insult));
+        assert!(usable_thought("A sample size of one proves nothing.", Kind::Argument));
     }
 
     #[test]

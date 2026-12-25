@@ -11,7 +11,7 @@ name = "hf.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf"    # 14.4 GB, the one she
 # name = "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf"      # 7.0 GB, stiffer voice
 # name = "hf.co/google/gemma-4-E4B-it-qat-q4_0-gguf"      # 5.2 GB, fits a 6 GB card completely, less like her
 
-context = 8192
+context = 12288
 
 # For llama.cpp instead, start `llama-server -m model.gguf --jinja --cache-ram 256 --port 8080` and set:
 # backend = "llamacpp"

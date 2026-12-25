@@ -129,7 +129,7 @@ pub fn reflex(text: &str) -> Option<Kind> {
     if MEMORY.is_match(text) && !NOT_MEMORY.is_match(text) {
         return Some(Kind::AskMemory);
     }
-    if crate::calc::find(text).is_some() && (text.contains('?') || text.len() < 60) {
+    if crate::calc::settle(text).is_some() && (text.contains('?') || text.len() < 60) {
         return Some(Kind::Maths);
     }
     if APOLOGY.is_match(text) && text.len() < 200 {

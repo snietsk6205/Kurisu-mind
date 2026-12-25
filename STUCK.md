@@ -17,3 +17,15 @@ Don't repeat these.
 | 11 | Gemma 4 26B Q4 with llama.cpp's fast CPU layout on 16 GB of RAM | Killed: it needs a second copy in RAM | `--no-repack`, memory-mapped: fits, 5.6 tokens/s |
 | 12 | A chat window that drops one old message every turn | The server re-read about 4,800 tokens per call, several minutes on this CPU | The window moves in blocks of 16 messages |
 | 13 | "She has hung" (twice) | She hadn't. `ps` elapsed time showed she was working at about 90 s per message, and my waits were shorter than they looked | Check the process and the database before killing anything |
+
+## 14. Raw chat-log continuation instead of chat turns
+Idea: base-style text ("Friend: ... Kurisu: ...") should copy a voice more closely than instructions. With Gemma's instruction-tuned file it falls apart into loops ("de-escalate-de-escalate", "I's't's't"). Don't use raw completion with this model.
+
+## 15. A long description of who she is
+About 400 words on how she thinks, feels and talks, plus 20 example turns, gave "That's a cognitive distortion" and "statistically improbable". A persona of four sentences plus about 75 example turns, same model and same messages, gave "I'll just sit here being right in silence". The description was the cause of the robot voice, not the cure. Every extra line about science makes it worse.
+
+## 16. Thinking without a strict format
+With many example turns before it, the model often skipped the thinking lines and just answered, so the thought came out empty and the reply was a guess. Fixed by asking for the lines right before the signal and stopping at the first token that isn't `kind:`.
+
+## 17. Three drafts, then choose
+Adds about 60% to the reply time and most drafts were thrown out by the checks. Kept behind `AMADEUS_DRAFTS=1`, off by default, in case the short persona isn't enough.

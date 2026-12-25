@@ -60,7 +60,7 @@ fn warm_up() -> Vec<Msg> {
     for (i, (them, her)) in voice::warm_up().into_iter().enumerate() {
         out.push(Msg::user(format!("{them}\n[SPEAK]")));
         out.push(Msg::her(her));
-        if i % 2 == 1
+        if i % 6 == 2
             && let Some((m, t)) = thoughts.next()
         {
             out.push(Msg::user(format!("{m}\n[THINK]")));
@@ -72,6 +72,16 @@ fn warm_up() -> Vec<Msg> {
 
 pub fn date(at: i64) -> String {
     Local.timestamp_opt(at, 0).single().map(|t| t.format("%A %-d %B %Y").to_string()).unwrap_or_default()
+}
+
+/// Her notes, after how she has handled moments like this one.
+fn with_echoes(notes: &str, duty: &Duty) -> String {
+    let near = duty.kind.map(|k| voice::echoes(k, &embed(&duty.heard), ECHOES)).unwrap_or_default();
+    if near.is_empty() {
+        return notes.to_string();
+    }
+    let l: Vec<_> = near.iter().map(|(q, a)| format!("\"{q}\" -> \"{a}\"")).collect();
+    format!("Things you've said to other people in moments like this. Same spirit, new words:\n{}\n{notes}", l.join("\n"))
 }
 
 impl Mind {
@@ -205,7 +215,13 @@ impl Mind {
         };
         let scene = self.scene(&who, &mood, if duty.unknown { &[] } else { &memories }, now);
         let notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
-        let reply = self.speak(&history, &notes, &duty, on)?;
+        if std::env::var_os("AMADEUS_DRAFTS").is_some() {
+            t.drafts = self.draft(&history, &notes, &duty)?;
+        }
+        let reply = self.speak(&history, &notes, &t.drafts, &duty, on)?;
+        t.drafts.retain(|d| !reply.contains(d.trim_end_matches(['.', '!', '?'])));
+        self.store.save_thought(id, &serde_json::to_string(&t)?)?;
+        on(Event::Thought(Box::new(t)));
         self.store.add_message(self.now(), true, &reply)?;
 
         let used: Vec<_> = memories.iter().filter(|m| m.relevance > 0.45).map(|m| (m.kind, m.id)).collect();
@@ -280,10 +296,10 @@ impl Mind {
         }
         // An answer about facts doesn't need her feelings about it, and guesses would leak in.
         if t.knows.is_none() && kind != Kind::Crisis {
-            if voice::usable_thought(&t.thought) {
+            if voice::usable_thought(&t.thought, kind) {
                 s.push(format!("You're thinking: {}", t.thought));
             }
-            if voice::usable_thought(&t.hold_back) {
+            if voice::usable_thought(&t.hold_back, kind) {
                 s.push(format!("You won't admit: {}", t.hold_back));
             }
         }
@@ -307,18 +323,48 @@ impl Mind {
         s.join("\n")
     }
 
+    /// Type a few different replies and send none of them. The first thing that comes to
+    /// mind is the stiff one. Seeing it written down next to two others is what shows it.
+    fn draft(&self, history: &[Msg], notes: &str, duty: &Duty) -> Result<Vec<String>> {
+        let ways = match duty.kind {
+            _ if duty.careful() => return Ok(vec![]),
+            Some(Kind::Sad) => {
+                "one very short and plain, one that asks about the thing that happened, one that offers something to do together now"
+            }
+            Some(Kind::Science | Kind::Advice) => {
+                "one with an everyday picture in it, one that starts with the surprising part, one as short as it can be"
+            }
+            _ => "one quick and sharp, one where a feeling slips out, one from an angle they won't see coming",
+        };
+        let n = format!(
+            "{}\nDon't send anything yet. Type three replies you might send, one per line, each starting with \"- \". Make them really different: {ways}.",
+            with_echoes(notes, duty)
+        );
+        let ask = Ask { messages: think::with_notes(history, &n, "DRAFT"), temperature: 0.95, max_tokens: 200, schema: None };
+        let mut raw = String::new();
+        self.model.chat(&ask, &mut |t| {
+            raw.push_str(t);
+            raw.lines().filter(|l| !l.trim().is_empty()).count() < 4
+        })?;
+        let lines = raw.lines().filter_map(|l| l.trim().strip_prefix("- ")).map(voice::clean);
+        Ok(lines.filter(|l| voice::faults(l, duty).is_empty() && voice::blemishes(l, true, duty).is_empty()).take(3).collect())
+    }
+
     /// Draft, check, redraft. Sentences go out as soon as they pass, except where the whole
     /// reply has to be right before any of it is shown.
-    fn speak(&mut self, history: &[Msg], notes: &str, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
+    fn speak(&mut self, history: &[Msg], notes: &str, drafts: &[String], duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
         let mut avoid: Vec<String> = Vec::new();
         let mut best: Option<(usize, String)> = None;
         for attempt in 0..4 {
-            let mut n = notes.to_string();
             // Seeing the same examples again is how she'd copy them again.
-            if !avoid.iter().any(|a| a.contains("example")) {
-                let near = duty.kind.map(|k| voice::echoes(k, &embed(&duty.heard), ECHOES)).unwrap_or_default();
-                let l: Vec<_> = near.iter().map(|(q, a)| format!("\"{q}\" -> \"{a}\"")).collect();
-                n = format!("Things you've said to other people in moments like this. Same spirit, new words:\n{}\n{n}", l.join("\n"));
+            let copied = avoid.iter().any(|a| a.contains("example"));
+            let mut n = if copied { notes.to_string() } else { with_echoes(notes, duty) };
+            if !drafts.is_empty() && attempt < 2 {
+                let l: Vec<_> = drafts.iter().map(|d| format!("- {d}")).collect();
+                n.push_str(&format!(
+                    "\nYou typed these and haven't sent them:\n{}\nSend the one that sounds most alive and most like you. Fix it if it's stiff. Just that one, not all of them.",
+                    l.join("\n")
+                ));
             }
             if duty.nickname {
                 n.push_str("\nThey called you by a silly name. Object to it.");

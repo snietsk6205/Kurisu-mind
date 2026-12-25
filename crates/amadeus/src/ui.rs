@@ -382,6 +382,7 @@ impl App {
             part("I think", &t.thought, HER);
             part("worked out", t.sum.as_deref().unwrap_or(""), GOOD);
             part("I won't say", &t.hold_back, BAD);
+            part("typed and deleted", &t.drafts.join("\n"), DIM);
         } else {
             l.push(Line::default());
             l.push(Line::styled("Say something and watch.", Style::new().fg(DIM)));
