@@ -16,6 +16,9 @@ struct Scene {
     says: Vec<String>,
 }
 
+/// The app is closed here, and opened again a day later.
+const NIGHT: &str = "~";
+
 fn load(which: &str) -> Result<Vec<Scene>> {
     let text = std::fs::read_to_string(root().join(format!("eval/scenes-{which}.txt")))?;
     let mut out: Vec<Scene> = Vec::new();
@@ -85,8 +88,16 @@ pub fn play(which: &str, without: &[String]) -> Result<()> {
             unsafe { std::env::set_var("AMADEUS_WITHOUT", &w) };
             let mut her = Her::wake_as(&s.line, 0, &home)?;
             let mut r = Vec::new();
+            let mut day = 0;
             for t in &s.says {
-                r.push(her.say(t)?.reply);
+                if t == NIGHT {
+                    her.close()?;
+                    day += 24 * 3600;
+                    her = Her::wake_as(&s.line, day, &home)?;
+                    r.push(String::new());
+                } else {
+                    r.push(her.say(t)?.reply);
+                }
             }
             her.kill();
             println!("{:>2}. [{}] {}", i + 1, s.line, s.about);
@@ -146,6 +157,10 @@ REFERENCE NOTES
 fn show(c: &Value) -> String {
     let mut s = format!("World line: {}\n", c["line"].as_str().unwrap_or(""));
     for (t, r) in c["says"].as_array().into_iter().flatten().zip(c["replies"].as_array().into_iter().flatten()) {
+        if t == NIGHT {
+            s.push_str("(A day passes. The same stranger comes back.)\n");
+            continue;
+        }
         s.push_str(&format!("Stranger: {}\nKurisu: {}\n", t.as_str().unwrap_or(""), r.as_str().unwrap_or("")));
     }
     s
@@ -165,7 +180,7 @@ pub fn judge(files: &[String]) -> Result<()> {
     let model = judge_model()?;
     let system = format!("{JUDGE}{}", canon()?);
     let sets = files.iter().map(|f| read(f)).collect::<Result<Vec<_>>>()?;
-    for (f, set) in files.iter().zip(&sets).filter(|(f, _)| !f.starts_with("layers")) {
+    for (f, set) in files.iter().zip(&sets).filter(|(f, _)| !["layers", "mood"].iter().any(|p| f.starts_with(p))) {
         score(&*model, &system, f, set)?;
     }
     for (f, set) in files.iter().zip(&sets).skip(1) {

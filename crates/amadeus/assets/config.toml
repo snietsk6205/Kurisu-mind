@@ -16,7 +16,6 @@ name = "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleT
 # name = "google/gemma-4-E4B-it-qat-q4_0-gguf/gemma-4-E4B_q4_0-it.gguf"
 
 context = 16384
-drafts = 3                 # replies she tries out before sending the best one. 1 is faster
 
 # Amadeus starts llama-server by itself. To use one you run yourself:
 # url = "http://127.0.0.1:8080"

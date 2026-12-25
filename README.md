@@ -65,9 +65,7 @@ Outside the app, `amadeus doctor` checks that everything works and `amadeus benc
 
 They're in `~/.config/amadeus/config.toml`, with an explanation next to each one. Voices to choose from are in [voices/](voices/README.md).
 
-Replies too slow? Set `drafts = 1`. She normally writes three replies and sends the best one.
-
-Still too slow, or not enough memory? The settings file also lists a smaller brain (5.2 GB). Take the `#` off its line, put one in front of the big one and run `amadeus setup` again.
+Replies too slow, or not enough memory? The settings file also lists a smaller brain (5.2 GB). Take the `#` off its line, put one in front of the big one and run `amadeus setup` again.
 
 Her memories are in `~/.local/share/amadeus/`, one file per world line. Copy them to back her up, delete one to start that world line again. The only things she fetches from the internet are her models and the titles and summaries of new papers. Nothing you say leaves your computer.
 
@@ -77,7 +75,7 @@ Her memories are in `~/.local/share/amadeus/`, one file per world line. Copy the
 2. **She remembers.** Memories of you and of her own past are found by meaning. Important, emotional and often-recalled ones stay strong, and trivia fades.
 3. **She reacts:** what she feels, what she really thinks and what she won't say.
 4. **She checks herself.** If you ask about your own life, a separate step looks for the answer in her notes. If it isn't there, she says so.
-5. **She answers.** She writes three replies and sends the one that sounds most like her. Every sentence is checked first: no assistant talk, no invented memories, nothing from outside her world line, no wrong sums. Rust does the arithmetic, not the model.
+5. **She answers.** Every sentence is checked first, and a bad one is written again: no assistant talk, no invented memories, nothing from outside her world line, no wrong sums. Rust does the arithmetic, not the model.
 6. **She learns.** New facts are filed. A changed fact replaces the old one, and the old one is kept with its date.
 
 The research behind this is in [docs/MIND.md](docs/MIND.md), and what she knows of her own life is in [canon/](canon/README.md). Both contain spoilers for everything.

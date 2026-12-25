@@ -165,6 +165,14 @@ impl Her {
     }
 
     /// SIGKILL. No goodbye, no flush.
+    /// Close her properly and wait until she's gone.
+    pub fn close(self) -> Result<()> {
+        let Self { mut child, stdin, .. } = self;
+        drop(stdin);
+        child.wait()?;
+        Ok(())
+    }
+
     pub fn kill(mut self) {
         self.child.kill().ok();
         self.child.wait().ok();

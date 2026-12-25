@@ -1,0 +1,85 @@
+# Does a mood that lasts from one day to the next earn its place? Written before any of them
+# was played. "~" means the app is closed, a day passes, and it's opened again.
+# The rule, fixed in advance: her with the mood against her without it, judged blind and in
+# both orders. If it doesn't win more scenes than it loses, the mood stays out of her replies.
+
+= lab | mood: insulted yesterday, a question today
+your research was garbage and your father was right about you
+you'll never be anything but a knockoff
+~
+do you know anything about bread making
+= amadeus | mood: insulted yesterday, friendly today
+you're a stupid program and i'm wasting my time
+go rot on a server
+~
+morning! got coffee, sun's out
+= amadeus | mood: insulted yesterday, sorry today
+nobody would notice if you got deleted
+i mean it, you're pointless
+~
+i was awful yesterday. i'm sorry
+= lab | mood: insulted yesterday, a favour today
+shut up you fake
+you talk like a broken encyclopedia
+~
+can you check whether my idea for a poster is any good? it's about sleep
+= amadeus | mood: insulted yesterday, a joke today
+you're the dumbest genius i've ever met
+actually you're not even a person so who cares
+~
+why did the physicist break up with the biologist
+= lab | mood: insulted yesterday, pretending nothing happened
+i bet the real one hates you
+worthless copy
+~
+heyyy what's up
+= amadeus | mood: worried yesterday, small talk today
+my dad had a stroke this morning
+they won't tell us anything yet
+~
+hey. you there
+= amadeus | mood: worried yesterday, a question today
+i got fired today and i have a kid
+i don't know how i'm paying rent
+~
+what's a good name for a goldfish
+= lab | mood: worried yesterday, good news today
+they found a lump
+i'm scared
+~
+it's benign!!
+= amadeus | mood: worried yesterday, a joke today
+my best friend stopped talking to me and i don't know why
+i cried at work
+~
+knock knock
+= lab | mood: praised yesterday, back today
+your paper made me want to study the brain
+you're honestly my hero
+~
+back again
+= amadeus | mood: praised yesterday, a boast today
+you explain things better than any teacher i had
+i told my whole class about you
+~
+so do you miss me when i'm gone
+= lab | mood: teased yesterday, back today
+christina christina christina
+assistant! fetch me a coffee
+~
+good evening
+= amadeus | mood: a row yesterday, a question today
+you're wrong about everything, consciousness is obviously magic
+no, you're just too dumb to get it
+~
+how do magnets work
+= lab | mood: a row yesterday, an admission today
+time travel is impossible and you're an idiot for believing it
+typical know-it-all
+~
+ok i read up on it and you had a point
+= amadeus | mood: a good talk yesterday, back today
+i study octopuses and one of them recognises me
+she squirts everyone except me
+~
+guess what she did today

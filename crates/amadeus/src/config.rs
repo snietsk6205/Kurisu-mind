@@ -46,8 +46,6 @@ pub struct ModelConfig {
     pub name: String,
     pub url: String,
     pub context: u32,
-    /// Replies she tries out before sending the best. 1 is fastest.
-    pub drafts: usize,
     /// Extra options for the llama-server that Amadeus starts.
     pub args: Vec<String>,
 }
@@ -65,7 +63,6 @@ impl Default for ModelConfig {
             name: "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-IQ4_XS.gguf".into(),
             url: String::new(),
             context: 16384,
-            drafts: 3,
             args: vec![],
         }
     }
@@ -139,10 +136,7 @@ mod tests {
     fn the_shipped_template_is_valid_and_matches_the_defaults() {
         let c: Config = toml::from_str(TEMPLATE).unwrap();
         let d = Config::default();
-        assert_eq!(
-            (c.model.backend, c.model.name, c.model.context, c.model.drafts),
-            (d.model.backend, d.model.name, d.model.context, d.model.drafts)
-        );
+        assert_eq!((c.model.backend, c.model.name, c.model.context), (d.model.backend, d.model.name, d.model.context));
         let (v, w) = (c.voice, d.voice);
         assert_eq!((v.enabled, v.name, v.threads, v.ears, v.language), (w.enabled, w.name, w.threads, w.ears, w.language));
         assert!(c.calls && d.calls);

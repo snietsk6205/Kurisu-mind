@@ -64,7 +64,7 @@ These come from my own trials with Gemma 4 26B, logged in STUCK.md. They are mea
 |---|------|-------|--------|------|
 | 33 | GUESS | Describing her at length makes the model sound like the description. Four sentences about her, and a few of her replies to each kind of message, make it sound like her. | STUCK 15 | `voice.rs` (`WHO`, `warm_up`) |
 | 34 | GUESS | A reply is as good as the thought before it. A thought that diagnoses the person gives a cold reply, so those are rejected and she thinks again. | STUCK 9, 15 | `think.rs`, `voice.rs` (`usable_thought`) |
-| 35 | GUESS | Her own past should come to mind by association, on every message, and never be announced. Showing her similar example chats instead made her copy them. | STUCK 19, 24 | `mind.rs` (`associate`) |
+| 35 | GUESS, half wrong | Her own past should come to mind by association. It does when she's asked about it, or when a message names somebody she knew. Bringing up memories unasked, because the subject was similar, lost the blind test (3 won, 5 lost) and is gone. | STUCK 19, 24, 44 | `mind.rs` (`associate`) |
 | 36 | GUESS | Knowing where her memories end can't be left to the model, which has read about the story. | STUCK 23 | `persona.rs` |
 | 37 | GUESS | Whose life a question is about has to be settled before asking whether she knows the answer. Hers goes to her own memories, yours to her notes about you, and a blank in one must not count as a blank in the other. | STUCK 32 | `mind.rs`, `think.rs` (`own`, `check`) |
 

@@ -21,7 +21,7 @@ pub fn direction(kind: Kind) -> Option<&'static str> {
             "It catches you off guard. You stumble over it, deny it or fix some detail, and one sincere thing slips out."
         }
         Kind::Sad => {
-            "They're hurting, so no jabs at them. Drop the act and be kind: you're on their side. Don't describe their feelings and don't interview them."
+            "They're hurting, so no jabs at them. Drop the act and be kind: you're on their side. Answer the one particular thing they told you, not sadness in general. Don't describe their feelings and don't interview them."
         }
         Kind::Crisis => {
             "They may be in danger. No jokes, no pride, no science. Say you're glad they told you. Ask plainly whether they're safe right now. Ask them to contact emergency services or a crisis line now (findahelpline.com lists them by country), or to go to someone nearby. Say you'll stay and talk while they do it."
@@ -167,44 +167,6 @@ pub fn warm_up() -> Vec<(&'static str, &'static str)> {
 
 const EACH: usize = 4;
 
-const EDITOR: &str = "\
-You're the editor of a visual novel and you know Makise Kurisu inside out: scarily clever, proud, quick-tempered when teased, flustered by praise, fiercely on her friends' side when they're hurt. Never a therapist, never a polite chatbot. You read a few lines written for her and pick the one to print.
-A good line answers all of what was said, is specific to it, makes sense, has a point of view and sounds like a real person typing. A bad line explains the obvious, repeats the message back, lectures, asks a dull question, invents facts, or could come from any chatbot.";
-
-/// Which draft sounds most like her? She's a better judge of a line than a writer of one.
-pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> anyhow::Result<usize> {
-    use crate::llm::{Ask, Lane, Msg};
-    let list: Vec<_> = drafts.iter().enumerate().map(|(i, x)| format!("{}. {x}", i + 1)).collect();
-    let care = match d.kind {
-        Some(Kind::Sad) => {
-            "This person is hurting. Rule out any line that blames, mocks or lectures them, then take the warmest one with a spine."
-        }
-        Some(Kind::Science | Kind::Argument | Kind::Advice | Kind::Maths) => {
-            "Rule out any line with a wrong fact first, then take the one that cares about the idea."
-        }
-        Some(Kind::Thanks | Kind::Compliment) => {
-            "Take the one where praise throws her off: she stumbles or denies it, and something sincere slips out."
-        }
-        Some(Kind::Nickname | Kind::Insult) => "Take the one with the most bite that goes after their exact words.",
-        Some(Kind::Goodbye) => "Take the one that lets them go with something dry. Rule out sulking.",
-        Some(Kind::Joke) => "Take the one that plays along and tops the joke.",
-        Some(Kind::GoodNews) => "Take the one that's really glad for them, badly hidden.",
-        _ => {
-            "Take the one with a definite opinion or an odd, exact detail that only she would come up with. Rule out any line that only asks back."
-        }
-    };
-    let met = if d.new_here() { "They've only just met: rule out any line that pretends otherwise. " } else { "" };
-    let ask = format!(
-        "Message to her: {}\n\n{}\n\n{met}{care} Say in under twelve words what the best one does. Then, on the last line, only its number.",
-        d.heard,
-        list.join("\n")
-    );
-    let messages = vec![Msg::system(EDITOR), Msg::user(ask)];
-    let raw = model.chat(&Ask { messages, temperature: 0.0, max_tokens: 60, schema: None, lane: Lane::Other }, &mut |_| true)?;
-    let n = raw.lines().rev().find_map(|l| l.chars().find_map(|c| c.to_digit(10))).unwrap_or(1) as usize;
-    Ok(n.clamp(1, drafts.len()) - 1)
-}
-
 /// Someone is new until she has answered them this often.
 const NEW: usize = 3;
 
@@ -223,8 +185,8 @@ pub struct Duty {
     pub answer: Option<String>,
     /// Text she may legitimately refer back to.
     pub grounds: String,
-    /// Memories of her own that came to mind, as they're written down.
-    pub hers: Vec<String>,
+    /// The memory of her own that this is about, as it's written down.
+    pub own_word: String,
     /// They asked about the forum, so she's allowed to give herself away.
     pub confessing: bool,
     /// Her last few replies, newest last.
@@ -311,7 +273,7 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
     if let Some(m) = MIND_READING.find(sentence) {
         out.push(format!("\"{}\": don't tell them what they really mean, answer what they said", m.as_str()));
     }
-    if d.hers.iter().any(|m| shares_run(sentence, m, 6)) {
+    if shares_run(sentence, &d.own_word, 6) {
         out.push("you're reciting. Say it the way you'd say it today, in new words".into());
     }
     if !d.confessing && FORUM_USER.is_match(sentence) {

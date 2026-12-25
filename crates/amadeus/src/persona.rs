@@ -65,6 +65,15 @@ static LATER: LazyLock<[Regex; 2]> = LazyLock::new(|| {
     [Regex::new(&format!("(?i){both}")).unwrap(), Regex::new(&format!("(?i){both}|{summer}")).unwrap()]
 });
 
+/// Does a message name somebody or something from her life? Then it's worth looking up
+/// what she knows, question or not.
+pub fn names_someone(text: &str) -> bool {
+    static KNOWN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(maho|hiyajo|leskinen|viktor chondria|salieri|okabe|rintaro|mayuri|shiina|hashida|itaru|daru|suzuha|faris|rumiho|ruka|urushibara|moeka|kiryu|tennouji|sern|future gadget|d-?mails?|akihabara)\b").unwrap()
+    });
+    KNOWN.is_match(text)
+}
+
 /// Something in this sentence that she couldn't know and that nobody has told her.
 pub fn leak(line: Line, sentence: &str, told: &str) -> Option<String> {
     let told = told.to_lowercase();

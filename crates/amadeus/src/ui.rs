@@ -218,14 +218,11 @@ impl App {
         }
     }
 
-    /// If she dropped a draft that began differently, she starts typing that one, stops and
-    /// deletes it. It's a real draft, not a show.
+    /// If she dropped a draft that began differently, or nearly said what she'd never admit,
+    /// she starts typing that, stops and deletes it.
     fn rethink(&mut self, sent: &str) {
         let first = |s: &str| s.split_whitespace().next().unwrap_or("").to_lowercase();
         let Some(d) = self.drafts.iter().find(|d| first(d) != first(sent) && d.split_whitespace().count() > 4) else { return };
-        if !d.len().is_multiple_of(2) {
-            return;
-        }
         let words = 3 + d.len() % 4;
         let start: String = d.split_whitespace().take(words).collect::<Vec<_>>().join(" ");
         self.pending.extend(start.chars().map(Key::Put));
@@ -988,7 +985,7 @@ mod tests {
     #[test]
     fn she_starts_one_reply_and_sends_another() {
         let mut a = app();
-        let d = "Maybe you should have asked me"; // even length, so she tries it
+        let d = "Maybe you should have asked me";
         a.take(Out::Ev(Ev::Draft(d.into())));
         a.take(Out::Ev(Ev::Say("No.".into())));
         let mut seen = String::new();

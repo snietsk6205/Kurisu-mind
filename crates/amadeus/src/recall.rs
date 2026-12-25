@@ -134,57 +134,6 @@ pub fn recall(store: &Store, q: &Query, facts: usize, episodes: usize) -> Result
     Ok(f_out)
 }
 
-/// Words that carry no subject. Left in, "is she ok?" reminds her of every memory with a
-/// "she" in it.
-const LIGHT: &str = " a an the i im i'm i'd i've you you're your she she's he he's they it it's its we me my him her them his their that \
-that's this there there's these those who whose who's which what what's when where why how is isn't are was were be been am do does did don't \
-doesn't didn't doing not no and or but so if then than as at by for from in into of off on out over to up with about after before all any some \
-every each more most only just even though still same one ones ever never know knows knew like think thinks thought thoughts want wanted get got \
-go going goes come came say said tell told have haven't has had can can't could would should will won't make made really real ok anything \
-something nothing someone nobody anybody much very too let put until while because here now back way thing things good kind mean must work today \
-day time write remember wake read reading words name asked asking hey possible person ";
-
-/// What a message is about, without the small words. A parent has more than one name.
-fn subject(s: &str) -> String {
-    s.to_lowercase()
-        .replace('’', "'")
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|w| !w.is_empty() && !LIGHT.contains(&format!(" {w} ")))
-        .map(|w| match w {
-            "dad" | "dad's" | "father's" => "father",
-            "mum" | "mom" | "mum's" | "mom's" | "mother's" => "mother",
-            w => w.strip_suffix("'s").unwrap_or(w),
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// What comes to her mind unasked. One shared word and some likeness is enough, or a lot
-/// of likeness. An opinion needs more, or she answers every mention of physics with it.
-pub fn reminded(own: &[SelfMemory], heard: &str, before: &str, n: usize) -> Vec<(String, bool)> {
-    let mut cue = subject(heard);
-    // "Is she ok?" is about whatever the last message was about.
-    if cue.is_empty() {
-        cue = subject(before);
-    }
-    if cue.is_empty() {
-        return vec![];
-    }
-    let (vec, words) = (crate::embed::embed(&cue), stems(&cue));
-    let mut out: Vec<(f32, &SelfMemory)> = own
-        .iter()
-        .filter_map(|m| {
-            let text = subject(&m.text);
-            let near = cosine(&vec, &crate::embed::embed(&text));
-            let shared = stems(&text).intersection(&words).count();
-            let enough = if m.origin == "view" || m.origin == "life" { shared >= 2 && near >= 0.3 } else { shared >= 1 && near >= 0.25 };
-            (enough || near >= 0.45).then_some((near + 0.15 * shared as f32, m))
-        })
-        .collect();
-    out.sort_by(|a, b| b.0.total_cmp(&a.0));
-    out.into_iter().take(n).map(|(_, m)| (m.text.clone(), m.private)).collect()
-}
-
 /// What in her own life this reminds her of. A name or a rare word she knows counts as much
 /// as the meaning, and the strongest memory brings one related memory along with it.
 /// `before` is their previous message, a weaker cue, so that "who is he?" still works.
@@ -242,24 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn she_is_reminded_by_subjects_not_by_small_words() {
-        let m = |text: &str, origin: &str| SelfMemory { id: 0, origin: origin.into(), text: text.into(), private: false, vec: embed(text) };
-        let own = [
-            m("My favourite sweet thing is pudding. I get territorial about it.", "canon"),
-            m("Hiyajo Maho is my senior at the institute. She's better than she thinks she is.", "canon"),
-            m("Being the youngest everywhere was lonely.", "canon"),
-            m("No. Each proposal I know of needs something that ordinary physics forbids.", "view"),
-        ];
-        let first = |heard: &str, before: &str| reminded(&own, heard, before, 4).first().map(|x| x.0.clone()).unwrap_or_default();
-        assert!(first("someone ate my pudding at work", "").contains("pudding"));
-        assert!(first("i bet Maho is the smart one", "").contains("Maho"));
-        assert!(first("is she ok?", "what's Maho like?").contains("Maho"));
-        for quiet in ["bored", "women can't do physics", "is she ok?", "my grandma asked me who i was"] {
-            assert_eq!(first(quiet, ""), "", "{quiet}");
-        }
-    }
-
-    #[test]
     fn her_own_life_comes_to_mind_by_name_and_by_meaning() {
         use crate::persona::{Line, seed};
         let life = |l| {
@@ -268,9 +199,7 @@ mod tests {
             s.selves().unwrap()
         };
         let (lab, backup) = (life(Line::Lab), life(Line::Amadeus));
-        let finds = |own: &[SelfMemory], q: &str, before: &str, want: &str| {
-            [associate(own, q, before, 4), reminded(own, q, before, 4)].iter().all(|l| l.iter().any(|m| m.0.contains(want)))
-        };
+        let finds = |own: &[SelfMemory], q: &str, before: &str, want: &str| associate(own, q, before, 4).iter().any(|m| m.0.contains(want));
         for (q, want) in [
             ("who's Okabe?", "Okabe"),
             ("tell me about Mayuri", "Mayuri"),
@@ -278,12 +207,11 @@ mod tests {
             ("is time travel possible?", "time travel"),
             ("what happened between you and your father?", "father"),
         ] {
-            assert!(finds(&lab, q, "", want), "{q}: {:?}", reminded(&lab, q, "", 4));
+            assert!(finds(&lab, q, "", want), "{q}: {:?}", associate(&lab, q, "", 4));
         }
         assert!(finds(&lab, "what's he like?", "who's Okabe?", "Okabe"));
         assert!(finds(&backup, "is time travel possible?", "", "isn't possible"));
         assert!(associate(&backup, "who's Okabe?", "", 4).iter().all(|m| !m.0.contains("Okabe")));
-        assert!(reminded(&lab, "my bus was late", "", 4).is_empty(), "small talk brings up nothing");
     }
 
     #[test]

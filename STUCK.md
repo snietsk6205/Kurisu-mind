@@ -107,3 +107,8 @@ The screen test said her call worked, but it had read her previous line, which w
 
 ## 43. Reciting herself
 Asked about Mayuri, she always gave the memory word for word: "sews costumes, hums to herself, and notices more than any of us". A reply that shares six words in a row with one of her own memories is now rewritten.
+
+## 44. Two layers that lost their own test
+On 16 new scenes each, judged blind in both orders, the full app against itself without one layer: unasked memories 3 won, 5 lost. Picking the best of three drafts 3 won, 7 lost. Mood 1 and 1. Thinking first 4 and 3. The rule was fixed beforehand, so the first two are gone. The picker preferred the draft with the most decoration, which is what the judge disliked. She now writes one reply, and again only if a check fails, which is also faster. Four against three is a thin win for thinking, but it also decides who knows what, so it stays.
+
+Mood tied, and I think I know why: inside one chat the model can already read the insult. Telling it about the mood adds nothing there. So the mood is now only told at the start of a new chat, where nothing else carries it over. That's a new claim and gets its own test, `eval/scenes-mood.txt`, with the same rule.

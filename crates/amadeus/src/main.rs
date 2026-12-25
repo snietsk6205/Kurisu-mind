@@ -42,8 +42,7 @@ fn run() -> Result<()> {
                 Some(l) => l,
                 None => choose(&cfg)?,
             };
-            let mut mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
-            mind.drafts = cfg.model.drafts.max(1);
+            let mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
             open(&cfg, mind, name)
         }
         Some("setup") => setup(&cfg),
@@ -87,8 +86,7 @@ fn wake(cfg: &Config) -> Result<Mind> {
     let model = llm::connect(&cfg.model)?;
     model.ready()?;
     let line = line_or(cfg)?;
-    let mut mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
-    mind.drafts = cfg.model.drafts.max(1);
+    let mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
     Ok(mind)
 }
 
@@ -286,13 +284,12 @@ fn bench(cfg: &Config) -> Result<()> {
     )?;
     let lab = tempdir()?;
     let mut mind = Mind::new(Store::open(&lab.join("bench.db"))?, Line::Amadeus, model.clone())?;
-    mind.drafts = cfg.model.drafts.max(1);
     let line = {
         let mut last = String::new();
         for (i, q) in ["hey", "why is the sky dark at night?"].iter().enumerate() {
             let t = std::time::Instant::now();
             last = mind.turn(q, &mut |_| {})?;
-            println!("  reply {} ({} drafts) in {:.1} s", i + 1, mind.drafts, t.elapsed().as_secs_f64());
+            println!("  reply {} in {:.1} s", i + 1, t.elapsed().as_secs_f64());
         }
         last
     };
@@ -432,7 +429,7 @@ fn pipe(cfg: &Config) -> Result<()> {
             }
         }
     }
-    Ok(())
+    mind.beat(true)
 }
 
 /// Speak a line of Japanese into a file, for tests: say FILE TEXT [HOW] [VOICE]
