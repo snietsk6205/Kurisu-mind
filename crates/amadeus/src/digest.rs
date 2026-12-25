@@ -62,7 +62,7 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         "required": ["facts"],
         "additionalProperties": false
     });
-    let context = before.map(|b| format!("(Just before, their friend Kurisu wrote: \"{b}\")\n")).unwrap_or_default();
+    let context = before.map(|b| format!("(Just before, Kurisu wrote: \"{b}\")\n")).unwrap_or_default();
     let date = crate::mind::date(m.at);
     let messages = vec![
         Msg::system(NOTES),

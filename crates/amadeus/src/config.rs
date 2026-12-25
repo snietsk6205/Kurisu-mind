@@ -1,5 +1,6 @@
 //! One small TOML file. Everything has a default, so it may not exist at all.
 
+use crate::persona::Line;
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ pub const TEMPLATE: &str = include_str!("../assets/config.toml");
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     pub model: ModelConfig,
-    /// Overrides the default place for memory.db.
+    /// Overrides the folder her memories are kept in.
     pub memory: Option<PathBuf>,
     /// Sleep by herself when a new day has started.
     pub auto_sleep: bool,
@@ -83,8 +84,24 @@ impl Config {
         }
     }
 
-    pub fn db(&self) -> PathBuf {
-        self.memory.clone().unwrap_or_else(|| data().join("memory.db"))
+    fn folder(&self) -> PathBuf {
+        self.memory.clone().unwrap_or_else(data)
+    }
+
+    /// The world line picked at the first start. None if nobody has picked yet.
+    pub fn line(&self) -> Result<Option<Line>> {
+        let picked = std::env::var("AMADEUS_LINE").ok().or_else(|| std::fs::read_to_string(self.folder().join("line")).ok());
+        picked.map(|s| Line::parse(&s)).transpose()
+    }
+
+    pub fn pick(&self, line: Line) -> Result<()> {
+        std::fs::create_dir_all(self.folder())?;
+        Ok(std::fs::write(self.folder().join("line"), line.key())?)
+    }
+
+    /// Each world line has its own file, so nothing can leak from one to the other.
+    pub fn db(&self, line: Line) -> PathBuf {
+        self.folder().join(format!("memory-{}.db", line.key()))
     }
 }
 

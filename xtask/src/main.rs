@@ -357,12 +357,12 @@ fn crash(home: &Path, rng: &mut Rng, rep: &mut Report) -> Result<()> {
     std::fs::remove_dir_all(&work).ok();
     std::fs::create_dir_all(&work)?;
     // Start from what the exam left behind, so there are earlier memories to lose.
-    for f in ["memory.db", "memory.db-wal", "config.toml"] {
+    for f in ["memory-amadeus.db", "memory-amadeus.db-wal", "config.toml"] {
         if home.join(f).exists() {
             std::fs::copy(home.join(f), work.join(f))?;
         }
     }
-    let db = work.join("memory.db");
+    let db = work.join("memory-amadeus.db");
     let kept = |a: &[Row], b: &[Row]| a.iter().all(|x| b.contains(x));
 
     let (mut lost, mut saves, mut torn) = (0, 0, 0);

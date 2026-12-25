@@ -2,7 +2,7 @@
 
 Makise Kurisu, in your terminal: proud, dry, quick to argue, and kinder than she'll admit. She runs on your own computer, for free, and she remembers you.
 
-She's running as Amadeus, so if you sincerely ask whether she's an AI, she'll tell you. She's a friend, not a romance.
+She isn't your assistant, your friend or your girlfriend. She's a digital copy of Kurisu, she knows it, and if you sincerely ask, she'll tell you. She starts out knowing nothing about you, and what she thinks of you is up to you.
 
 She's still being built. [PROGRESS.md](PROGRESS.md) says what works and what doesn't yet.
 

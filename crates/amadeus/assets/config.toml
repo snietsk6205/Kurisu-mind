@@ -1,7 +1,7 @@
 # Amadeus settings. Every line is optional.
 
 auto_sleep = true          # sort yesterday's chat into long-term memory on the first start of a new day
-# memory = "/path/to/memory.db"
+# memory = "/path/to/a/folder"   # where both world lines keep their memories
 
 [model]
 # Pick one. It's `owner/repo/file.gguf` on Hugging Face, or the full path of a file you have.

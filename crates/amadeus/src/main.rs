@@ -1,5 +1,6 @@
 use amadeus::config::{self, Config};
 use amadeus::mind::{Event, Mind};
+use amadeus::persona::Line;
 use amadeus::store::{Fact, Store};
 use amadeus::{embed, llm, ui};
 use anyhow::{Result, bail};
@@ -35,7 +36,11 @@ fn run() -> Result<()> {
                 setup(&cfg)?;
             }
             let name = model.name();
-            let mut mind = Mind::new(Store::open(&cfg.db())?, model)?;
+            let line = match cfg.line()? {
+                Some(l) => l,
+                None => choose(&cfg)?,
+            };
+            let mut mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
             mind.drafts = cfg.model.drafts.max(1);
             ui::run(mind, name, cfg.auto_sleep)
         }
@@ -48,7 +53,7 @@ fn run() -> Result<()> {
             Ok(())
         }
         Some("facts") => {
-            let all = Store::open(&cfg.db())?.facts()?;
+            let all = Store::open(&cfg.db(line_or(&cfg)?))?.facts()?;
             for f in all.iter().filter(|f| f.superseded_by.is_none()) {
                 println!("{}", f.text);
                 for (t, at) in amadeus::recall::history(&all, f.id) {
@@ -74,9 +79,37 @@ fn run() -> Result<()> {
 fn wake(cfg: &Config) -> Result<Mind> {
     let model = llm::connect(&cfg.model)?;
     model.ready()?;
-    let mut mind = Mind::new(Store::open(&cfg.db())?, model)?;
+    let line = line_or(cfg)?;
+    let mut mind = Mind::new(Store::open(&cfg.db(line))?, line, model)?;
     mind.drafts = cfg.model.drafts.max(1);
     Ok(mind)
+}
+
+/// Scripts can't be asked, so without a choice they get the backup.
+fn line_or(cfg: &Config) -> Result<Line> {
+    Ok(cfg.line()?.unwrap_or(Line::Amadeus))
+}
+
+/// Asked once, at the first start.
+fn choose(cfg: &Config) -> Result<Line> {
+    println!("Which Kurisu? They have separate memories, and this is asked once.\n");
+    println!("  1  She lived the summer of 2010 in Akihabara, and remembers it.");
+    println!("  2  Amadeus. Her memories stop at a backup made that March.\n");
+    loop {
+        print!("1 or 2: ");
+        std::io::stdout().flush()?;
+        let mut s = String::new();
+        if std::io::stdin().read_line(&mut s)? == 0 {
+            bail!("no world line picked");
+        }
+        let line = match s.trim() {
+            "1" => Line::Lab,
+            "2" => Line::Amadeus,
+            _ => continue,
+        };
+        cfg.pick(line)?;
+        return Ok(line);
+    }
 }
 
 fn setup(cfg: &Config) -> Result<()> {
@@ -108,9 +141,11 @@ fn setup(cfg: &Config) -> Result<()> {
 }
 
 fn doctor(cfg: &Config) -> Result<()> {
-    let store = Store::open(&cfg.db())?;
+    let line = line_or(cfg)?;
+    let store = Store::open(&cfg.db(line))?;
     let (m, f, e) = store.counts()?;
-    println!("memory   {} ({m} messages, {f} facts, {e} episodes)", cfg.db().display());
+    println!("line     {}", line.key());
+    println!("memory   {} ({m} messages, {f} facts, {e} episodes)", cfg.db(line).display());
     println!("intact   {}", if store.healthy()? { "yes" } else { "NO, restore a backup" });
     let model = llm::connect(&cfg.model)?;
     model.ready()?;
@@ -176,7 +211,7 @@ fn pipe(cfg: &Config) -> Result<()> {
 /// Save as fast as possible and report each save once it is safe. The crash test kills
 /// this mid-write and checks that every reported save is still there.
 fn save_loop(cfg: &Config) -> Result<()> {
-    let mut store = Store::open(&cfg.db())?;
+    let mut store = Store::open(&cfg.db(line_or(cfg)?))?;
     let mut out = std::io::stdout().lock();
     for i in 0.. {
         let text = format!("Crash test memory number {i}");

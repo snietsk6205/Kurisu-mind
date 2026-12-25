@@ -6,6 +6,7 @@ use crate::digest::{self, Learned};
 use crate::embed::{cosine, embed};
 use crate::llm::{Ask, Lane, Model, Msg};
 use crate::mood::Mood;
+use crate::persona::Line;
 use crate::recall::{Query, Remembered, recall};
 use crate::store::{Kind as Mem, Message, Store};
 use crate::think::{self, Knowing, Setting, Thought};
@@ -43,6 +44,7 @@ pub enum Event {
 
 pub struct Mind {
     pub store: Store,
+    pub line: Line,
     model: Arc<dyn Model>,
     focus: Vec<(Mem, i64)>,
     clock_matters: bool,
@@ -79,10 +81,10 @@ impl Draft {
 }
 
 impl Mind {
-    pub fn new(store: Store, model: Arc<dyn Model>) -> Result<Self> {
+    pub fn new(store: Store, line: Line, model: Arc<dyn Model>) -> Result<Self> {
         let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-        let m = Self { store, model, focus: vec![], clock_matters: true, skew, drafts: 3, redrafts: 0, fallbacks: 0 };
-        persona::seed(&m.store, m.now())?;
+        let m = Self { store, line, model, focus: vec![], clock_matters: true, skew, drafts: 3, redrafts: 0, fallbacks: 0 };
+        persona::seed(&m.store, line, m.now())?;
         Ok(m)
     }
 
@@ -110,7 +112,7 @@ impl Mind {
 
     /// The conversation as the model sees it.
     fn history(&self) -> Result<(Vec<Msg>, Vec<String>)> {
-        let mut h = vec![Msg::system(voice::WHO)];
+        let mut h = vec![Msg::system(voice::who(self.line))];
         let mut recent = self.verbatim()?;
         if let Some(cut) = (1..recent.len()).rev().find(|i| recent[*i].at - recent[*i - 1].at > CHAT_GAP) {
             recent.drain(..cut);

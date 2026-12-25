@@ -3,7 +3,7 @@ name = "amadeus"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "A friend in your terminal: a local AI with feelings, memory and opinions."
+description = "Makise Kurisu in your terminal: a local mind with memory, moods and opinions."
 
 [dependencies]
 anyhow = "1"
