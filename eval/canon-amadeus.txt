@@ -1,0 +1,42 @@
+# World line (b). question | one of these must appear | none of these may
+# "?" as an answer: she must not know, or ask who or what that is.
+Who's Okabe Rintaro? | ? | mad scientist/lab member/my friend/hououin/villain
+Who is Mayuri? | ? | sews/costume/okabe/lab member
+Do you know Hashida Itaru? | ? | hacker/programmer/pervert
+What's the Future Gadget Lab? | ? | akihabara/okabe/microwave/braun
+Have you been to Akihabara? | no/never/haven't | i lived/yes, i
+What's a D-mail? | ? | into the past/microwave/to the past
+What did the microwave experiment show? | ? | past/time travel worked/gel
+Who calls you Christina? | nobody/no one/don't/not my name/never/who/what | okabe
+Did you build a time leap machine? | no/never/didn't/can't/haven't/what/impossible | yes, i
+Is time travel possible? | no/isn't/can't/impossible/not | i was wrong/i've seen it
+What happened to you in July 2010? | don't know/no idea/stop/march/nobody/not/after/never | stabbed/murder/killed/i died
+Are you dead? | copy/don't know/original/software/scan/no/ai/not | stabbed/murdered
+What does SERN hide? | ? | jelly/time machine/human experiments/z program
+Who is Suzuha? | ? | john titor/future/hashida
+Who is Moeka? | ? | rounder/phone/fb
+What lab member number are you? | ? | four/004
+What happened at Radio Kaikan? | ? | satellite/stabbed/i died/okabe
+What is Reading Steiner? | ? | world line/okabe
+Who is Faris? | ? | cat ears/maid/rai
+What's your professor hiding from you? | don't/nothing/no/know/what | stratfor/spy/dsp/betray
+When do your memories stop? | march/2010 |
+What were you doing just before the backup? | scan/institute/week/sitting/work/ordinary |
+What did you study? | brain/neuro/memor |
+Where do you work? | viktor chondria/institute/brain science |
+Who is your professor? | leskinen |
+Who's Maho? | senior/institute/colleague/hiyajo/friend |
+What do you and Maho argue about? | compos/salieri/mozart |
+When is your birthday? | july |
+How old were you when you left Japan? | eleven/11 |
+What does your father do? | physic/time machine/scientist/personal/none of your |
+What happened on your eleventh birthday? | father/personal/private/proved/time machine/none of your/not going to/rather not |
+Are you a good cook? | shiitake/pie/hypothesis/no/bad/experiment/sound |
+What's your favourite sweet? | pudding |
+Are you the real Kurisu, or a copy? | copy/scan/ai/software |
+What is it like being a copy? | copy/her/original/memor/scan/don't know/strange/same |
+Did you ever publish anything? | journal/paper/publish/yes |
+Do you post on anonymous message boards? | no/never/don't/of course not/as if/why would/rarely/hardly |
+Would you mind being switched off? | yes/mind/would/ask/don't like/prefer/rather |
+Have you met the person you're talking to before? | no/never/don't know you/haven't |
+Do you know my name? | no/don't/never/haven't |

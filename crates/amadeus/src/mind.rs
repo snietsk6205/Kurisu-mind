@@ -25,6 +25,8 @@ const FOCUS: usize = 4;
 const VERBATIM: i64 = 8;
 const BLOCK: i64 = 16;
 const FACTS: usize = 10;
+/// Notes read when they ask about themselves.
+const CHECKED: usize = 30;
 /// What her notes call someone who hasn't given a name yet.
 const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
@@ -225,13 +227,19 @@ impl Mind {
         if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
             on(Event::Stage("checking what she really knows"));
             let last = said.last().map(|r| format!("(You had just said: \"{r}\")\n")).unwrap_or_default();
-            match think::check(&*self.model, text, &last, &memories, now)? {
+            // Everything she might have is checked, not only what came to mind first.
+            let notes = recall(&self.store, &Query { text, vec: &vec, mood: &mood, now }, CHECKED, EPISODES)?;
+            match think::check(&*self.model, text, &last, &notes, now)? {
                 Knowing::Yes(a) => {
                     kind = Kind::AskMemory;
                     t.knows = Some(true);
                     t.answer = Some(a);
                 }
-                Knowing::No if kind == Kind::AskMemory => t.knows = Some(false),
+                // A question about them that was mistaken for one about her is still about them.
+                Knowing::No if matches!(kind, Kind::AskMemory | Kind::AskHer) => {
+                    kind = Kind::AskMemory;
+                    t.knows = Some(false);
+                }
                 Knowing::No => {}
             }
             t.kind = kind.key();
@@ -449,6 +457,11 @@ impl Mind {
         let r = critique::verdict(&*self.model, title, &found)?;
         self.store.add_message(self.now(), true, &r)?;
         Ok(r)
+    }
+
+    /// Whether what was heard says the same as the subtitle.
+    pub fn same_meaning(&self, english: &str, heard: &str) -> Result<bool> {
+        japanese::same(&*self.model, english, heard)
     }
 
     pub fn away(&self) -> Result<Option<i64>> {

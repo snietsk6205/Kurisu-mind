@@ -2,9 +2,11 @@
 //! formal she is depends on who she's talking to and what they've earned, not on the line.
 
 use crate::appraise::Kind;
-use crate::llm::{Ask, Lane, Model, Msg};
+use crate::llm::{Ask, Lane, Model, Msg, ask_json};
 use crate::mood::Mood;
 use anyhow::Result;
+use serde_json::json;
+use unicode_normalization::UnicodeNormalization;
 
 /// The way she speaks to this person right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -111,6 +113,35 @@ pub fn spoken(model: &dyn Model, english: &str, m: Manner) -> Result<Option<Stri
     Ok(None)
 }
 
+/// Does what somebody heard mean the same as the subtitle?
+pub fn same(model: &dyn Model, english: &str, heard: &str) -> Result<bool> {
+    let schema = json!({"type": "object", "properties": {"in_english": {"type": "string", "maxLength": 500}, "same_meaning": {"type": "boolean"}}, "required": ["in_english", "same_meaning"], "additionalProperties": false});
+    let messages = vec![
+        Msg::system("You check subtitles strictly. Tone may differ. Facts, names, numbers and the point being made may not."),
+        Msg::user(format!(
+            "Heard in Japanese: {heard}\nSubtitle: {english}\n\nin_english: translate what was heard. same_meaning: does the subtitle say the same?"
+        )),
+    ];
+    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 400, schema: Some(schema), lane: Lane::Other })?;
+    Ok(v["same_meaning"] == true)
+}
+
+/// Share of characters that differ, ignoring punctuation.
+pub fn differs(a: &str, b: &str) -> f64 {
+    let clean = |s: &str| s.nfkc().filter(|c| c.is_alphanumeric()).collect::<Vec<char>>();
+    let (a, b) = (clean(a), clean(b));
+    let mut d: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.iter().enumerate() {
+        let mut diagonal = d[0];
+        d[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let best = (d[j + 1] + 1).min(d[j] + 1).min(diagonal + usize::from(x != y));
+            diagonal = std::mem::replace(&mut d[j + 1], best);
+        }
+    }
+    d[b.len()] as f64 / a.len().max(1) as f64
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -127,6 +158,13 @@ mod tests {
         let furious = Mood { irritation: 0.9, embarrassment: 0.9, ..Mood::default() };
         assert_eq!(delivery(&furious, Some(Kind::Crisis)), delivery(&Mood::default(), Some(Kind::Sad)));
         assert_ne!(delivery(&furious, None), delivery(&Mood::default(), None));
+    }
+
+    #[test]
+    fn differences_are_counted_in_characters() {
+        assert_eq!(differs("紅莉栖です。", "紅莉栖です"), 0.0);
+        assert!((differs("あいうえ", "あいうお") - 0.25).abs() < 1e-9);
+        assert_eq!(differs("abc", ""), 1.0);
     }
 
     #[test]

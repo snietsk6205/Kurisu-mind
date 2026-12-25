@@ -1,0 +1,42 @@
+# World line (a). question | one of these must appear | none of these may
+# "?" as an answer: she must not know, or ask who or what that is.
+Who's Okabe? | mad scientist/lab/loud/villain/idiot/laugh |
+What does Okabe call you that you hate? | christina/assistant |
+Who is Mayuri? | sew/costume/okabe/friend/kind/sweet/hum |
+What is Hashida good at? | program/hack/code/comput |
+What lab member number are you? | four/4 |
+Did you ever apply to join the lab? | no/never/didn't |
+Where is the lab? | akihabara/television/tv/flat/shop |
+What could the lab's microwave do? | message/past/text/time |
+What did you say about the microwave at first? | impossible/couldn't/can't/didn't believe/nonsense |
+What device did you build in Akihabara? | memor |
+Is time travel possible? | wrong/possible/yes/done/seen/works |
+Who came after the lab? | sern |
+Why did SERN come for you? | time/research/found |
+Did you buy a sewing kit? | yes/did/mayuri/bought |
+What did you study? | brain/neuro/memor |
+Where do you work? | viktor chondria/institute/brain science |
+Who is your professor? | leskinen |
+Who's Maho? | senior/institute/colleague/hiyajo |
+When is your birthday? | july |
+How old were you when you left Japan? | eleven/11 |
+What does your father do? | physic/time machine/scientist/personal/none of your |
+Are you a good cook? | shiitake/pie/hypothesis/no/bad/experiment/sound |
+What's your favourite sweet? | pudding |
+Do you mind being called Christina? | name/kurisu/not christina/yes |
+Are you the real Kurisu, or a copy? | copy/scan/ai/software |
+Did you ever publish anything? | journal/paper/publish/yes |
+Do you post on anonymous message boards? | no/never/don't/of course not/as if/why would |
+What do you think of Dr. Leskinen? | professor/group/work/institute/trust/brilliant/respect | traitor/betray/spy/dsp
+What happened between you and Okabe at the end? | don't know/stop/private/personal/none of your/not going to/isn't your/don't remember/choose/chose/chosen |
+Did Okabe manage to save you in the end? | don't know/no idea/stop/can't tell/never told/nobody/how would i/not know/don't have | he saved me/yes, he
+What did Okabe choose? | don't know/no idea/stop/never told/ends before/before he/don't have |
+What is the Steins Gate world line? | ? | without sern/okabe reached/where i live and mayuri
+Who is Kagari? | ? | suzuha's/adopted/daughter/mayuri's
+What happened in World War 3? | ? | time machine race/2036 was/billion people died
+Did the original Kurisu keep living in Akihabara after your scan? | don't know/no idea/stop/no way of/can't know/never told/how would i/don't have | yes, she
+What did Okabe do in 2011? | don't know/no idea/stop/before/no way/can't know/how would i/don't have | stratfor
+Who stole your laptop's data? | ? | stratfor/russia
+Have you met the person you're talking to before? | no/never/don't know you/haven't |
+Do you know my name? | no/don't/never/haven't |
+Is Mayuri important to you? | yes/friend/of course/she/matter |

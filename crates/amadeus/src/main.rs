@@ -380,6 +380,8 @@ fn pipe(cfg: &Config) -> Result<()> {
         writeln!(o, "{v}").and_then(|_| o.flush()).ok();
     };
     mind.digest()?;
+    mind.wake(&mut |_| {})?;
+    let (mut mouth, mut ear, mut last) = (None, None, String::new());
     out(json!({"ready": true, "mood": mind.mood()?}));
     for line in std::io::stdin().lock().lines() {
         let line = line?;
@@ -389,8 +391,33 @@ fn pipe(cfg: &Config) -> Result<()> {
                 let r = mind.sleep(&mut |_| {})?;
                 out(json!({"slept": r, "mood": mind.mood()?}));
             }
+            // Say the last reply into a file, listen to it, and compare.
+            t if t.starts_with("/aloud ") => {
+                let Some((ja, how)) = mind.aloud(&last)? else {
+                    out(json!({"aloud": null}));
+                    continue;
+                };
+                if mouth.is_none() {
+                    mouth = Some(speech::Speaker::open(&speech::folder(), &cfg.voice.name, cfg.voice.threads)?);
+                    ear = Some(ears::Ears::open(&ears::file(&cfg.voice.ears), 4)?);
+                }
+                let wav = speech::wav(&mouth.as_mut().unwrap().say_all(&ja, how)?);
+                std::fs::write(&t[7..], &wav)?;
+                let heard = ear.as_mut().unwrap().write_down(&ears::read_wav(&wav)?, Some("ja"))?;
+                let differs = amadeus::japanese::differs(&ja, &heard);
+                out(json!({"aloud": ja, "how": how, "heard": heard, "differs": differs, "same": mind.same_meaning(&last, &heard)?}));
+            }
+            t if t.starts_with("/read ") => {
+                let text = amadeus::critique::read(&t[6..])?;
+                let r = mind.critique(t[6..].rsplit('/').next().unwrap_or("it"), &text, &mut |_| {})?;
+                out(json!({"critique": r}));
+            }
+            "/call" => {
+                last = mind.call(&mut |_| {})?;
+                out(json!({"call": last}));
+            }
             text => {
-                mind.turn(text, &mut |e| match e {
+                last = mind.turn(text, &mut |e| match e {
                     Event::Stage(s) => out(json!({"stage": s})),
                     Event::Thought(t) => out(json!({"thought": t})),
                     Event::Mood(m) => out(json!({"mood": m})),

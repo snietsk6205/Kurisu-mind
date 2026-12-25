@@ -111,7 +111,7 @@ re!(
 re!(THANKS, r"\b(thanks?( you)?|thx|cheers|i (really )?appreciate (it|you|that|this)|grateful)\b");
 re!(
     MEMORY,
-    r"\b(do|did|can|could) you (still )?(remember|recall|know)\b.*\b(i|i'm|my|me|we|us|our|mine)\b|\bi (told|said to|mentioned to) you\b.*\?|\bhave i (told|mentioned|said)\b|\bwhat do you (know|remember) about me\b|\b(what|who|which|where|when|how|why)('s| is| was| are| were| did| do| does| have| has| am|'re| many| much| old| long| far| often| big| tall| kind| type| sort| colou?r| time| year| day| month| age)\b.*\b(my|mine|i|i'm|i've|our|we)\b.*\?|\bwhat (\w+ ){1,4}(do|did|am|have|was) i\b|\b(who|what) (\w+ ){0,3}my\b.*\?"
+    r"\b(do|did|can|could) you (still )?(remember|recall|know)\b.*\b(i|i'm|my|me|we|us|our|mine)\b|\bi (told|said to|mentioned to) you\b.*\?|\bhave i (told|mentioned|said)\b|\bwhat do you (know|remember) about me\b|\b(what|who|which|where|when|how|why)('s| is| was| are| were| did| do| does| have| has| am|'re| many| much| old| long| far| often| big| tall| kind| type| sort| colou?r| time| year| day| month| age)\b.*\b(my|mine|i|i'm|i've|our|we)\b.*\?|\b(what|which) (\w+ ){1,4}(do|did|am|have|was) i\b|\b(what|which) (\w+ ){1,3}(is|are|was|were) (my|our)\b|\b(who|what) (\w+ ){0,3}my\b.*\?"
 );
 re!(
     NOT_MEMORY,
@@ -200,6 +200,10 @@ mod tests {
             ("honestly, are you a real person?", Kind::SincereAi),
             ("am I talking to a human right now?", Kind::SincereAi),
             ("What's my cat called?", Kind::AskMemory),
+            ("Which city is my flat in?", Kind::AskMemory),
+            ("Which hand do I write with?", Kind::AskMemory),
+            ("Where am I from originally?", Kind::AskMemory),
+            ("Which instrument am I studying?", Kind::AskMemory),
             ("Do you remember where I grew up?", Kind::AskMemory),
             ("what instrument do I play?", Kind::AskMemory),
             ("How old is my brother?", Kind::AskMemory),

@@ -7,7 +7,9 @@ use crate::mood::Mood;
 use crate::recall::{Query, recall, stems};
 use crate::store::{Fact, Kind, Message, Store};
 use anyhow::Result;
+use regex::Regex;
 use serde_json::{Value, json};
+use std::sync::LazyLock;
 
 /// Is there anything in this message to learn?
 pub fn worth_reading(m: &Message) -> bool {
@@ -17,13 +19,13 @@ pub fn worth_reading(m: &Message) -> bool {
         .iter()
         .any(|w| lower.contains(w));
     let only_asks = t.ends_with('?') && !t[..t.len() - 1].contains(['.', '!', '?', ',', ';', ':']);
-    about_them && !only_asks && t.split_whitespace().count() >= 3 && !matches!(m.kind.as_str(), "ask_memory" | "maths")
+    about_them && !only_asks && t.split_whitespace().count() >= 2 && !matches!(m.kind.as_str(), "ask_memory" | "maths")
 }
 
 const NOTES: &str = "\
 You keep exact notes about a person from what they write. You only write down what they state. You never guess or add. List each fact they state about their own life: people, pets, places, work, study, health, plans, tastes, history. Not questions, jokes, greetings, insults, thanks or remarks to you. Often the list is empty.
 topic: two or three words, like \"cat's name\".
-fact: one full sentence about the person that makes sense alone, using their name, with every name, number and detail. Replace words like \"tomorrow\" with the date.
+fact: one full sentence about the person that makes sense alone, using their name, with every name, number and detail. Never write that they said it or when they said it. Replace words like \"tomorrow\" with the date.
 importance: 1 for trivia that won't matter next week, 5 for ordinary facts about someone's life, 8 or more for family, health, losses and big goals.
 relation: changes_old_note if this makes an old note untrue now, same_as_old_note if an old note already says it, otherwise new.
 old_note: that note's number, or 0.";
@@ -74,7 +76,7 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
     let mut again = Vec::new();
     let mut learned = Vec::new();
     for f in v["facts"].as_array().unwrap_or(&vec![]) {
-        let text = f["fact"].as_str().unwrap_or("").trim().to_string();
+        let text = plain(f["fact"].as_str().unwrap_or(""));
         if !grounded(&text, &m.text, before.unwrap_or(""), who, &date) || add.iter().any(|(a, _)| a.text == text) {
             continue;
         }
@@ -115,6 +117,21 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
 
 fn topic(f: &Value) -> String {
     f["topic"].as_str().unwrap_or("").trim().to_lowercase()
+}
+
+/// "On 25 December 2026, the user stated they live in Lyon." With that in front, every note
+/// looks like every other one, and searching them stops working.
+fn plain(fact: &str) -> String {
+    static WRAP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^(On \d{1,2} \w+ \d{4}, )?([\w' ]{1,40}? (stated|said|says|mentioned|wrote|reported|noted)( that)? )").unwrap()
+    });
+    static DATED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^On \d{1,2} \w+ \d{4}, (the user) (is|are|has|have|lives|works|owns)\b").unwrap());
+    let fact = fact.trim();
+    let bare = WRAP.replace(fact, "");
+    let bare = DATED.replace(&bare, "$1 $2");
+    let mut c = bare.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// Reject a "fact" that isn't made of what they wrote.
@@ -165,11 +182,31 @@ mod tests {
 
     #[test]
     fn only_statements_about_their_life_are_digested() {
-        for t in ["My cat is called Miso", "I moved to Lyon last week. Do you like it?", "we broke up", "Actually, I quit my job"] {
+        for t in [
+            "My cat is called Miso",
+            "I moved to Lyon last week. Do you like it?",
+            "we broke up",
+            "Actually, I quit my job",
+            "I'm left-handed.",
+        ] {
             assert!(worth_reading(&msg(t)), "{t}");
         }
         for t in ["What's my cat called?", "hello there you", "You're wrong about that", "why is the sky blue?"] {
             assert!(!worth_reading(&msg(t)), "{t}");
+        }
+    }
+
+    #[test]
+    fn notes_say_what_is_true_and_not_who_said_it() {
+        for (a, b) in [
+            ("On 25 December 2026, the user stated they live in Lyon.", "They live in Lyon."),
+            ("On 25 December 2026, the user stated that their sister Lina is a nurse.", "Their sister Lina is a nurse."),
+            ("On 25 December 2026, the user is reading a book.", "The user is reading a book."),
+            ("Sam's exam is on 3 May 2027.", "Sam's exam is on 3 May 2027."),
+            ("On 3 May 2027, Sam has an exam.", "On 3 May 2027, Sam has an exam."),
+            ("The user's cat is called Miso.", "The user's cat is called Miso."),
+        ] {
+            assert_eq!(plain(a), b);
         }
     }
 

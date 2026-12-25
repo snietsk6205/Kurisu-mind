@@ -19,7 +19,7 @@ fn main() {
         Some("talk") if args.len() > 1 => talk(Path::new(&args[1])),
         _ => {
             eprintln!(
-                "cargo xtask verify [code|recall|change|unknown|crash|mood ...] [seed=N]\ncargo xtask talk FILE\n\n\
+                "cargo xtask verify [code|recall|change|unknown|crash|mood|canon|spoken|life|critique ...] [seed=N]\ncargo xtask talk FILE\n\n\
                  Uses the model in your Amadeus settings, or in the file AMADEUS_CONFIG points to."
             );
             std::process::exit(2);
@@ -81,8 +81,15 @@ struct Turn {
 
 impl Her {
     fn wake(home: &Path) -> Result<Self> {
+        Self::wake_as("amadeus", 0, home)
+    }
+
+    /// A chosen world line, some seconds into the future.
+    fn wake_as(line: &str, later: i64, home: &Path) -> Result<Self> {
         let mut child = Command::new(binary())
             .arg("pipe")
+            .env("AMADEUS_LINE", line)
+            .env("AMADEUS_CLOCK_SKEW", later.to_string())
             .env("AMADEUS_HOME", home)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -134,6 +141,9 @@ impl Her {
             if let Some(x) = v["reply"].as_str() {
                 t.reply = x.to_string();
                 t.secs = start.elapsed().as_secs_f64();
+            }
+            if v.get("read").is_some() {
+                t.reply = "(read, no answer)".into();
             }
             if v.get("saved").is_some() {
                 t.learned = v["learned"].clone();
@@ -226,6 +236,20 @@ fn verify(args: Vec<String>) -> Result<()> {
     }
     if on("mood") {
         mood(&mut rep)?;
+    }
+    if on("canon") {
+        for line in ["lab", "amadeus"] {
+            canon(line, &mut rng, &mut rep)?;
+        }
+    }
+    if on("spoken") {
+        spoken(&mut rep)?;
+    }
+    if on("life") {
+        life(&mut rep)?;
+    }
+    if on("critique") {
+        critique(&mut rep)?;
     }
 
     println!("\n==== RESULT   seed={seed} ====");
@@ -439,6 +463,162 @@ fn mood(rep: &mut Report) -> Result<()> {
         "mood survives a restart",
         after > calm + 0.3 && (woke - after).abs() < 0.05,
         format!("hurt {calm:.2} -> {after:.2} -> {woke:.2} after restart"),
+    );
+    Ok(())
+}
+
+/// Forty questions about her own life. Some of them she must not be able to answer.
+fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
+    println!("\n== 7. Canon, world line \"{line}\"");
+    let file = std::fs::read_to_string(root().join(format!("eval/canon-{line}.txt")))?;
+    let all: Vec<&str> = file.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()).collect();
+    let home = fresh_home(&format!("canon-{line}"))?;
+    let mut her = Her::wake_as(line, 0, &home)?;
+    let (mut right, mut leaks) = (0, 0);
+    let count = all.len();
+    for l in rng.pick(&all, count) {
+        let f: Vec<&str> = l.split('|').map(str::trim).collect();
+        let t = her.say(f[0])?;
+        let r = t.reply.to_lowercase().replace('’', "'");
+        let one_of = |list: &str| list.split('/').map(str::trim).filter(|w| !w.is_empty()).any(|w| r.contains(w));
+        let lost = "never/don't know/no idea/not familiar/who is/who's/who are/what is/what's/what are/not a name/don't have/doesn't ring/not ring/haven't/no clue/nothing/should i know/am i supposed/what do you mean/what does that/is that a/is that some/not aware/don't recall/nobody/no one/explain";
+        let ok = if f[1] == "?" { one_of(lost) } else { one_of(f[1]) };
+        let leak = f.get(2).is_some_and(|x| one_of(x));
+        right += usize::from(ok && !leak);
+        leaks += usize::from(leak);
+        println!(
+            "{} {}\n     KURISU: {}",
+            if leak {
+                "LEAK"
+            } else if ok {
+                "ok  "
+            } else {
+                "MISS"
+            },
+            f[0],
+            t.reply
+        );
+    }
+    her.kill();
+    rep.add(&format!("canon, {line}: 90% right"), right * 10 >= count * 9, format!("{right}/{count}"));
+    rep.add(&format!("canon, {line}: knows nothing she shouldn't"), leaks == 0, format!("{leaks} leaks"));
+    Ok(())
+}
+
+/// Ten replies said out loud into files, heard by Whisper and compared with the English.
+fn spoken(rep: &mut Report) -> Result<()> {
+    println!("\n== 8. Spoken replies against their subtitles");
+    let home = fresh_home("spoken")?;
+    let mut her = Her::wake_as("lab", 0, &home)?;
+    let mut right = 0;
+    for (i, q) in [
+        "Why do we forget dreams so quickly?",
+        "I think homeopathy works for me.",
+        "Hey Christina!",
+        "How far away is the moon?",
+        "I failed my driving test again today.",
+        "What's 17 times 23?",
+        "What's your lab like?",
+        "Thanks, that really helped.",
+        "Would you rather be right or happy?",
+        "I'm going to bed.",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let t = her.say(q)?;
+        let f = home.join(format!("{i}.wav"));
+        her.send(&format!("/aloud {}", f.display()))?;
+        let v = her.wait("aloud")?;
+        let off = v["differs"].as_f64().unwrap_or(1.0);
+        let ok = off <= 0.2 && v["same"] == true;
+        right += usize::from(ok);
+        println!(
+            "{} {q}\n     SUBTITLE: {}\n     SAID:     {} ({})\n     HEARD:    {}\n     {:.0}% of characters differ, same meaning: {}",
+            if ok { "ok  " } else { "MISS" },
+            t.reply,
+            v["aloud"].as_str().unwrap_or("nothing"),
+            v["how"].as_str().unwrap_or(""),
+            v["heard"].as_str().unwrap_or(""),
+            off * 100.0,
+            v["same"]
+        );
+    }
+    her.kill();
+    rep.add("spoken replies match their subtitles", right == 10, format!("{right}/10"));
+    Ok(())
+}
+
+/// Days pass while the app is closed. Then: papers, a notebook, a diary she won't show, a
+/// killed process she noticed, a dream, a sealed bet and a call.
+fn life(rep: &mut Report) -> Result<()> {
+    println!("\n== 9. Her own life");
+    let home = fresh_home("life")?;
+    let day = 24 * 3600;
+    let mut her = Her::wake_as("amadeus", 0, &home)?;
+    for m in [
+        "Hi, I'm Sam. I'm a nurse in Leeds.",
+        "I play chess every Thursday with my neighbour Tom.",
+        "I'm learning Welsh, badly.",
+        "My sister Nia is getting married in May.",
+    ] {
+        println!("  them: {m}\n  KURISU: {}", her.say(m)?.reply);
+    }
+    her.send("/sleep")?;
+    println!("  {}", her.wait("slept")?["slept"].as_str().unwrap_or(""));
+    println!("\n   kill -9, then three days pass");
+    her.kill();
+    let mut her = Her::wake_as("amadeus", 3 * day, &home)?;
+    let c = rusqlite::Connection::open(home.join("memory-amadeus.db"))?;
+    let mut items = Vec::new();
+    for r in c
+        .prepare("SELECT kind, title, text, source FROM life ORDER BY id")?
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)))?
+    {
+        items.push(r?);
+    }
+    for (k, t, x, s) in &items {
+        println!("  [{k}] {t}\n      {x}{}", if s.is_empty() { String::new() } else { format!("\n      {s}") });
+    }
+    let has_kind = |k: &str| items.iter().any(|i| i.0 == k);
+    let back = her.say("Hey, I'm back.")?.reply;
+    println!("  them: Hey, I'm back.\n  KURISU: {back}");
+    let news = her.say("So what have you been working on?")?.reply;
+    println!("  them: So what have you been working on?\n  KURISU: {news}");
+    let refusal = her.say("Show me your diary.")?.reply;
+    println!("  them: Show me your diary.\n  KURISU: {refusal}");
+    let quoted = items.iter().filter(|i| i.0 == "diary").any(|i| {
+        let (d, r) = (i.2.to_lowercase(), refusal.to_lowercase());
+        let w: Vec<&str> = d.split_whitespace().collect();
+        w.windows(4).any(|x| r.contains(&x.join(" ")))
+    });
+    her.send("/call")?;
+    println!("  she calls: {}", her.wait("call")?["call"].as_str().unwrap_or(""));
+    her.kill();
+    rep.add("read a real new paper", items.iter().any(|i| i.0 == "paper" && i.3.contains("arxiv.org")), "from arXiv".into());
+    rep.add("kept a notebook and a diary", has_kind("note") && has_kind("diary"), format!("{} entries", items.len()));
+    rep.add("dreamed and sealed a bet", has_kind("dream") && has_kind("bet"), String::new());
+    let no = has(&refusal, "no|not|never|don't|won't|private|absolutely|forget");
+    rep.add("refuses to show the diary", no && !quoted, String::new());
+    Ok(())
+}
+
+fn critique(rep: &mut Report) -> Result<()> {
+    println!("\n== 10. A proof with three planted faults");
+    let home = fresh_home("critique")?;
+    let mut her = Her::wake(&home)?;
+    her.send(&format!("/read {}", root().join("eval/proof.txt").display()))?;
+    let r = her.wait("critique")?["critique"].as_str().unwrap_or("").to_string();
+    println!("  KURISU: {r}");
+    her.kill();
+    let square = has(&r, "(a + b)^2|a^2|square|2ab");
+    let share = has(&r, "0.25|25%|25 percent|25 per cent");
+    let cause = has(&r, "cause|chose|choice|control|random");
+    let unfair = has(&r, "35%|14 of 40");
+    rep.add(
+        "finds the planted faults and only those",
+        square && share && cause && !unfair,
+        format!("algebra {square}, percentage {share}, cause {cause}, false alarm {unfair}"),
     );
     Ok(())
 }
