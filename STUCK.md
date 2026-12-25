@@ -135,3 +135,8 @@ Over two days instead of one chat: 2 won, 3 lost, 11 undecided. By the rule, the
 
 ## 51. A layer removed by accident
 Her private thought reached the reply only through the step that wrote three drafts. Removing the drafts removed the thought too, and neither the earlier test (thought and drafts together) nor round four (neither) says what the thought does alone. So it's back, and gets its own test: one reply with the thought against one without, on the 16 "thinking" scenes and the 30 practice scenes. Rule fixed before playing them: more wins than losses over the 46, or it goes.
+
+Result: 14 won, 5 lost, 27 undecided. The thought stays.
+
+## 52. Five rounds, no more gain
+The practice scores were 6.70, 7.30, 7.23, 6.90 and 6.97. One round's average moves by about 0.25 by chance alone, so rounds two to five are the same score. The judge's complaint is always the same: some replies could come from any sarcastic character. Rules can remove what's wrong with a reply, but not add what's hers. The tuning stops here, and the final scenes are played once.

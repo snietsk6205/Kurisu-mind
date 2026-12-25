@@ -41,6 +41,7 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         return Ok(vec![]);
     }
     let known = recall(store, &Query { text: &m.text, vec: &embed(&m.text), mood: &Mood::default(), now }, 6, 0)?;
+    let everything = recall(store, &Query { text: &m.text, vec: &embed(&m.text), mood: &Mood::default(), now }, 60, 0)?;
     let ids: Vec<i64> = known.iter().map(|k| k.id).collect();
     let list = if known.is_empty() {
         "(nothing yet)".to_string()
@@ -98,16 +99,20 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         }
         let replaces = match f["relation"].as_str() {
             Some("changes_old_note") => old.filter(|o| related(&o.text, &text)).map(|o| o.id),
-            _ if instead(&m.text, &text, &known).is_some() => instead(&m.text, &text, &known),
             Some("same_as_old_note") if old.is_some_and(|o| covers(&o.text, &text)) => {
                 again.push(old.unwrap().id);
                 continue;
             }
             _ => None,
         };
+        // Whatever the model made of it, "not Lyon" settles which note is out of date.
+        let replaces = match instead(&m.text, &text, &everything) {
+            Some(id) => Some(id),
+            None => replaces,
+        };
         learned.push(Learned {
             text: text.clone(),
-            instead_of: replaces.and_then(|id| known.iter().find(|k| k.id == id)).map(|k| k.text.clone()),
+            instead_of: replaces.and_then(|id| everything.iter().chain(&known).find(|k| k.id == id)).map(|k| k.text.clone()),
         });
         let fact = Fact {
             topic: topic(f),
