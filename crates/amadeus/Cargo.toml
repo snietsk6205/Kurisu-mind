@@ -1,0 +1,22 @@
+[package]
+name = "amadeus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A friend in your terminal: a local AI with feelings, memory and opinions."
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+crossterm = "0.29"
+ratatui = "0.30"
+regex = "1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+unicode-width = "0.2"
+ureq = { version = "3", default-features = false, features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"
