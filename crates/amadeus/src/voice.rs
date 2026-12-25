@@ -71,7 +71,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -128,10 +128,11 @@ re!(
     STOCK,
     r"\b(that'?s|what|quite|pretty|very|such) (a |an |the |some |quite |pretty |very |really |rather )*(\w+ly )?(bold|loaded|massive|huge|big|dangerous|classic|lazy|strange|odd|weird|vague|terrible|tricky|trick|impossible|dramatic|specific|interesting|wild|sweeping|baseless|absurd)?,? ?(leap|assumption|claim|question|accusation|premise|fallacy|trap|hypothesis|opening( line| move| statement)?|subjective)\b|\bbold of you\b|\bis (a )?subjective( term)?\b|\b(first conversation|someone (who )?(just|hasn'?t|you'?ve just|you don'?t)|(we|we'?ve|you'?ve|you) (literally )?(only |just |barely )+(just )?(met|started talking|got here|showed up|walked in))\b"
 );
+re!(FORUM_USER, r"\bi (still |often |sometimes |do |also )?(read|post|lurk|browse|write)\w*\b[^.!?]{0,30}\b(boards?|forums?|threads?)\b");
 re!(CRUDE, r"\b(bull)?shit(ty)?\b|\bfuck\w*|\basshole\b");
 re!(
     TIC,
-    r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|are you trying to|what makes you ask|why do you (need|care|even)|where did you even hear|what's (with|this with)|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question)|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
+    r"\b(why (are|do|would) you (even |keep |always |suddenly )*(ask|test|quiz|grill|interrogat|check|want to know|fish)\w*|are you trying to|what makes you ask|why do you (need|care|even)|where did you even hear|what's (with|this with)|why (the|this) (sudden |random )?(test|quiz|interrogation|interest|question|concern|curiosity)|why does (that|it) matter to you|are you (testing|quizzing|interrogating|checking|fishing)|(testing|quizzing|grilling|interrogating) me|don'?t tell me you('ve)? forg[oe]t\w*|unless you'?ve (forgotten|developed)|what you'?re (fishing for|checking))\b"
 );
 re!(
     ADMITS,
@@ -222,6 +223,10 @@ pub struct Duty {
     pub answer: Option<String>,
     /// Text she may legitimately refer back to.
     pub grounds: String,
+    /// Memories of her own that came to mind, as they're written down.
+    pub hers: Vec<String>,
+    /// They asked about the forum, so she's allowed to give herself away.
+    pub confessing: bool,
     /// Her last few replies, newest last.
     pub said: Vec<String>,
     /// What they just wrote.
@@ -305,6 +310,12 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
     }
     if let Some(m) = MIND_READING.find(sentence) {
         out.push(format!("\"{}\": don't tell them what they really mean, answer what they said", m.as_str()));
+    }
+    if d.hers.iter().any(|m| shares_run(sentence, m, 6)) {
+        out.push("you're reciting. Say it the way you'd say it today, in new words".into());
+    }
+    if !d.confessing && FORUM_USER.is_match(sentence) {
+        out.push("you'd never admit to reading forums".into());
     }
     if d.said.iter().any(|s| shares_run(sentence, s, 5)) {
         out.push("you already said that earlier in this chat".into());

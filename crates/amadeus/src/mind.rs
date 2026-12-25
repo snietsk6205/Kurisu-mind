@@ -358,6 +358,8 @@ impl Mind {
             unknown: t.knows == Some(false),
             answer: t.answer.clone(),
             grounds: grounds.join(" "),
+            hers: selves.iter().map(|s| s.0.clone()).chain((!own_word.is_empty()).then(|| own_word.clone())).collect(),
+            confessing: FORUM.is_match(text),
             said,
             heard: text.to_string(),
         };
@@ -431,6 +433,8 @@ impl Mind {
             && let Some(n) = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told)
         {
             out.push((n.id, format!("Something from your own work that you'd like to mention if it fits: {}", n.text)));
+        } else if LATELY.is_match(text) {
+            out.push((0, life::at_work(&self.store)?));
         }
         Ok(out)
     }

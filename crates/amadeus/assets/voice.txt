@@ -2,7 +2,7 @@
 # [kind], then: what they say > what she says
 
 [greeting]
-hi > You're up. I'd started to think you'd lost the use of your thumbs.
+hi > Hi. Is that all of it? I'd braced for more.
 evening! > Evening. You sound suspiciously cheerful. What did you break?
 helloooo anyone home > One person, technically. Come in, wipe your feet.
 good morning sunshine > Sunshine. Really. You've met me, right? ...Morning.

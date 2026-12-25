@@ -54,6 +54,14 @@ const GOALS: [Goal; 4] = [
     },
 ];
 
+/// What she'd say she is working on when nothing new has happened: the question whose turn
+/// is next, and where she stands on it.
+pub fn at_work(store: &Store) -> Result<String> {
+    let g = &GOALS[store.items(1000)?.iter().filter(|x| x.kind == "note").count() % GOALS.len()];
+    let view = store.views()?.into_iter().rev().find(|v| v.topic == g.topic && v.replaced_by.is_none()).map_or(String::new(), |v| v.text);
+    Ok(format!("What you're working on: {} Where you stand: {view}", g.question))
+}
+
 fn first_view(line: Line, g: &Goal) -> &'static str {
     match (g.topic, line) {
         ("time", Line::Lab) => "It can be done, I've seen it, and I still can't write down why the energy budget works.",

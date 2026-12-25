@@ -145,7 +145,6 @@ impl Mood {
         }
         match self.bond {
             b if b > 0.6 => s.push("fond of them, and would deny it".into()),
-            b if b < 0.15 => s.push("wary of them".into()),
             _ => {}
         }
         (!s.is_empty()).then(|| s.join("; "))

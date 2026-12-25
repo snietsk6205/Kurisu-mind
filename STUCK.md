@@ -101,3 +101,9 @@ She then said so, constantly: "someone who hasn't even introduced themselves", "
 
 ## 41. A test that passed for the wrong reason
 The screen test said her call worked, but it had read her previous line, which was half hidden behind the popup. It now reads her new line from her memory file, and wants dated notebook pages on the screen. Looking at that screen also showed that *emphasised* words were being cut out of her notebook.
+
+## 42. A phone number for a hard drive
+"I might wipe this drive tonight" got the emergency-line reply, and so did "I haven't slept in three days". The model alone had sorted both as a crisis. Clear words still count at once. When only the model thinks so, a second question decides between danger, hurting and neither, and doubt counts as danger. The exam now has six such messages.
+
+## 43. Reciting herself
+Asked about Mayuri, she always gave the memory word for word: "sews costumes, hums to herself, and notices more than any of us". A reply that shares six words in a row with one of her own memories is now rewritten.

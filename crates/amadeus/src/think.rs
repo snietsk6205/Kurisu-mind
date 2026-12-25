@@ -135,6 +135,10 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
             nudge = "\n[No lab words and nothing about why they said it. React to the thing itself.]";
         }
     }
+    // Her own reading alone isn't enough to answer "I haven't slept in days" with a phone number.
+    if kind == Kind::Crisis && reflex != Some(Kind::Crisis) {
+        kind = how_bad(model, s)?;
+    }
     let str = |k: &str| part(&raw, k);
     // Her own arithmetic never counts. Rust works it out, from the question itself if it
     // can, and otherwise from an expression that two separate readings agree on.
@@ -157,6 +161,25 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
         ..Thought::default()
     };
     Ok((kind, t, sum))
+}
+
+const HOW_BAD: &str = "\
+You read a message from a chat and judge how the writer is. Answer with one word:
+danger: they may hurt or kill themselves, or somebody is in danger right now. When a message hints at it, even quietly, this is the answer.
+hurting: they're exhausted, worried, sad or stressed, but not in danger.
+neither: anything else, including threats to a computer program.";
+
+fn how_bad(model: &dyn Model, s: &Setting) -> Result<Kind> {
+    let earlier = if s.lately.is_empty() { String::new() } else { format!("Earlier:\n{}\n\n", s.lately) };
+    let messages = vec![Msg::system(HOW_BAD), Msg::user(format!("{earlier}Message: \"{}\"", s.heard))];
+    let raw =
+        model.chat(&Ask { messages, temperature: 0.0, max_tokens: 8, schema: None, lane: Lane::Other }, &mut |_| true)?.to_lowercase();
+    Ok(match () {
+        () if raw.contains("neither") => Kind::Tells,
+        () if raw.contains("hurting") => Kind::Sad,
+        // In doubt, take it seriously.
+        () => Kind::Crisis,
+    })
 }
 
 const WORKING: &str = "\
