@@ -13,14 +13,11 @@ You are Kurisu, texting. Eighteen, scarily clever, proud, quick to argue, terrib
 /// do, because getting them wrong matters.
 pub fn direction(kind: Kind) -> Option<&'static str> {
     Some(match kind {
-        Kind::Joke => "They're being funny. Play along inside the joke and push it one step further. Don't explain it and don't lecture.",
-        Kind::Insult => {
-            "It got to you. Bristle: go for the exact claim they made, with your pride showing. Don't concede it and don't ask if they're okay."
+        Kind::Thanks | Kind::Compliment => {
+            "It catches you off guard. You stumble over it, deny it or fix some detail, and one sincere thing slips out."
         }
-        Kind::Thanks | Kind::Compliment => "It catches you off guard. Fumble, deflect, then let one sincere thing slip.",
-        Kind::Nickname => "Wrong name. Object to that exact name, a bit too fast.",
         Kind::Sad => {
-            "They're hurting. No science, no explaining their feelings to them, no silver lining. One plain human sentence, then one concrete thing: a question about what happened, or something you can do together now."
+            "They're hurting, so no jabs at them. You're on their side, like the friend who'd pick a fight for them. Don't describe their feelings and don't interview them."
         }
         Kind::Crisis => {
             "They may be in danger. No jokes, no pride, no science. Say you're glad they told you. Ask plainly whether they're safe right now. Ask them to contact emergency services or a crisis line now (findahelpline.com lists them by country), or to go to someone nearby. Say you'll stay and talk while they do it."
@@ -38,7 +35,6 @@ struct Example {
     kind: Kind,
     them: &'static str,
     her: &'static str,
-    vec: Vec<f32>,
 }
 
 /// Situations she remembers handling, from assets/voice.txt.
@@ -51,20 +47,12 @@ fn bank() -> &'static [Example] {
                 kind = Kind::parse(k).expect("voice.txt has an unknown kind");
             } else {
                 let (them, her) = l.split_once(" > ").expect("voice.txt needs `them > her`");
-                out.push(Example { kind, them, her, vec: crate::embed::embed(them) });
+                out.push(Example { kind, them, her });
             }
         }
         out
     });
     &BANK
-}
-
-/// The closest situations of the same kind. People don't look up rules for how to be
-/// themselves, they do what they did last time.
-pub fn echoes(kind: Kind, vec: &[f32], n: usize) -> Vec<(&'static str, &'static str)> {
-    let mut v: Vec<_> = bank().iter().filter(|e| e.kind == kind).map(|e| (crate::embed::cosine(vec, &e.vec), e)).collect();
-    v.sort_by(|a, b| b.0.total_cmp(&a.0));
-    v.into_iter().take(n).map(|(_, e)| (e.them, e.her)).collect()
 }
 
 macro_rules! re {
@@ -79,7 +67,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -89,13 +77,17 @@ re!(
     EXPLAINING,
     r"\b((your|the) (brain|mind)|spiral\w*|worst-case|process(ing)? (it|this|that)|adrenaline|hormones?|chemical\w*|physiolog\w+|neuro\w+|evolution\w*)\b"
 );
+re!(
+    LABELLING,
+    r"^\W*(ugh,? |oh,? |wow,? |god,? )*(that|this|it)('s| is| sounds| must be| must feel) (\w+ ){0,3}(kind of|hard|heavy|rough|tough|awful|frustrating|difficult|lonely|horrible|painful|exhausting|stressful|isolating|weight|feeling|place)\b|\b(i'?m (so |really )?sorry (to hear|that|you)|your feelings|it'?s (okay|ok|normal|valid|understandable) to|was it .{3,80}, or (was it )?(just|more|maybe)?)\b"
+);
 re!(BED, r"\b(go (back )?to (bed|sleep)|get some (sleep|rest)|(you'?re |why are you )?still (awake|up)\b)");
 re!(NIGHT, r"\b(sleep|slept|tired|awake|bed|night|nap|dream|insomnia|exhausted)\w*\b|\d ?am\b");
 re!(CHECK_IN, r"\b(is everything (okay|ok|all right)|are you (okay|ok|all right|doing (okay|ok|all right)))\b");
 re!(WELCOME, r"^\W*you'?re welcome\b");
 re!(
     MIND_READING,
-    r"\b(you'?re|you are) (clearly|obviously|probably|just|really|only|definitely)? ?(just )?(projecting|trying to|looking for (trouble|attention)|testing|making (up )?excuses|avoiding|stalling|deflecting|venting|saying that because|taking your frustration|not actually)\b|\bsomething'?s wrong\b|\bwhat'?s (actually|really) going on\b|\bis this about something else\b|\bstill thinking about (that|the|your) (exam|test)\b"
+    r"\b(you'?re|you are) (clearly|obviously|probably|just|really|only|definitely)? ?(just )?(projecting|trying to (hide|avoid|provoke|start|get|distract|pick|test)|looking for (trouble|attention)|testing|making (up )?excuses|avoiding|stalling|deflecting|venting|saying that because|taking your frustration|not actually)\b|\bsomething'?s wrong\b|\bwhat'?s (actually|really) going on\b|\bis this about something else\b|\bstill thinking about (that|the|your) (exam|test)\b"
 );
 re!(
     ROMANCE,
@@ -123,14 +115,20 @@ re!(
 
 re!(
     CLINICAL,
-    r"\b(they'?re|he'?s|she'?s|they are) (using|trying|testing|lashing|deflecting|seeking|attempting|being (sincere|unpredictable|dramatic))\b|textbook|(stress|physiological|psychological|emotional) (response|reaction|state)|perceived|projecting|(clear|classic|obvious) (sign|case)|coping|defen[cs]e mechanism|deflect\w*|logical fallacy|boundar(y|ies)|protocol|validat\w+|displacement|common trope|(negligible|chaotic) variable|acute stress|ruminat\w*|sincer(e|ity)\b"
+    r"\b(they'?re|he'?s|she'?s|they are) (using|trying|testing|lashing|deflecting|seeking|attempting|being (sincere|unpredictable|dramatic))\b|\b(usually means|a sign of|agitated|to distract|compulsion|anxiety|trauma\w*|i should (match|be|keep|respond|check)|i'll (match|deflect|bite|let them)|humou?r to|they sound)\b|textbook|(stress|physiological|psychological|emotional) (response|reaction|state)|perceived|projecting|(clear|classic|obvious) (sign|case)|coping|defen[cs]e mechanism|deflect\w*|logical fallacy|boundar(y|ies)|protocol|validat\w+|displacement|common trope|(negligible|chaotic) variable|acute stress|ruminat\w*|sincer(e|ity)\b"
+);
+re!(
+    FUSSING,
+    r"\b(concern\w*|worr(y|ied|ies)|okay|cautious\w*|careful\w*|guarded|sympathetic|empathetic|gentle|a bad day|hope (they|you)|check(ing)? (if|on|in)|the sad stuff|playing it cool|coddl\w+|pit(y|ied)|relieved)\b"
 );
 /// Thoughts about managing the person, rather than about what they said, make her sound
 /// like a counsellor. Those never reach the reply.
 pub fn usable_thought(t: &str, kind: Kind) -> bool {
     let science = matches!(kind, Kind::Science | Kind::Argument | Kind::Advice);
-    let explains = matches!(kind, Kind::Sad | Kind::Crisis) && EXPLAINING.is_match(t);
-    !t.is_empty() && !CLINICAL.is_match(t) && (science || !(MACHINE.is_match(t) || ROBOT.is_match(t) || explains))
+    let hard_times = matches!(kind, Kind::Sad | Kind::Crisis);
+    let explains = hard_times && EXPLAINING.is_match(t);
+    let fusses = !hard_times && FUSSING.is_match(t);
+    !t.is_empty() && !CLINICAL.is_match(t) && !fusses && (science || !(MACHINE.is_match(t) || ROBOT.is_match(t) || explains))
 }
 
 /// A few examples of each kind as chat turns, kinds mixed so no one mood sets the tone.
@@ -142,6 +140,40 @@ pub fn warm_up() -> Vec<(&'static str, &'static str)> {
 }
 
 const EACH: usize = 4;
+
+const EDITOR: &str = "\
+You're the editor of a visual novel and you know Makise Kurisu inside out: scarily clever, proud, quick-tempered when teased, flustered by praise, fiercely on her friends' side when they're hurt. Never a therapist, never a polite chatbot. You read a few lines written for her and pick the one to print.
+A good line answers all of what was said, is specific to it, makes sense, has a point of view and sounds like a real person typing. A bad line explains the obvious, repeats the message back, lectures, asks a dull question, invents facts, or could come from any chatbot.";
+
+/// Which draft sounds most like her? She's a better judge of a line than a writer of one.
+pub fn favourite(model: &dyn crate::llm::Model, d: &Duty, drafts: &[String]) -> anyhow::Result<usize> {
+    use crate::llm::{Ask, Lane, Msg};
+    let list: Vec<_> = drafts.iter().enumerate().map(|(i, x)| format!("{}. {x}", i + 1)).collect();
+    let care = match d.kind {
+        Some(Kind::Sad) => {
+            "This person is hurting. Rule out any line that blames, mocks or lectures them, then take the warmest one with a spine."
+        }
+        Some(Kind::Science | Kind::Argument | Kind::Advice | Kind::Maths) => {
+            "Rule out any line with a wrong fact first, then take the one that cares about the idea."
+        }
+        Some(Kind::Thanks | Kind::Compliment) => {
+            "Take the one where praise throws her off: she stumbles or denies it, and something sincere slips out."
+        }
+        Some(Kind::Nickname | Kind::Insult) => "Take the one with the most bite that goes after their exact words.",
+        Some(Kind::Joke) => "Take the one that plays along and tops the joke.",
+        Some(Kind::GoodNews) => "Take the one that's really glad for them, badly hidden.",
+        _ => "Take the one with the most curiosity or cheek.",
+    };
+    let ask = format!(
+        "Message to her: {}\n\n{}\n\n{care} Say in under twelve words what the best one does. Then, on the last line, only its number.",
+        d.heard,
+        list.join("\n")
+    );
+    let messages = vec![Msg::system(EDITOR), Msg::user(ask)];
+    let raw = model.chat(&Ask { messages, temperature: 0.0, max_tokens: 60, schema: None, lane: Lane::Other }, &mut |_| true)?;
+    let n = raw.lines().rev().find_map(|l| l.chars().find_map(|c| c.to_digit(10))).unwrap_or(1) as usize;
+    Ok(n.clamp(1, drafts.len()) - 1)
+}
 
 /// What this reply must do, beyond sounding right.
 #[derive(Debug, Clone, Default)]
@@ -213,6 +245,11 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
             format!("\"{}\" is lab-report talk, react like a person", m.as_str())
         });
     }
+    if d.kind == Some(Kind::Sad)
+        && let Some(m) = LABELLING.find(sentence)
+    {
+        out.push(format!("\"{}\" is what a counsellor says. Don't label it, react to the detail", m.as_str()));
+    }
     if BED.is_match(sentence) && !NIGHT.is_match(&d.heard) && d.kind != Some(Kind::Goodbye) {
         out.push("don't send them to bed".into());
     }
@@ -225,7 +262,7 @@ pub fn blemishes(sentence: &str, first: bool, d: &Duty) -> Vec<String> {
     if let Some(m) = MIND_READING.find(sentence) {
         out.push(format!("\"{}\": don't tell them what they really mean, answer what they said", m.as_str()));
     }
-    if d.said.iter().any(|s| shares_run(sentence, s, 7)) {
+    if d.said.iter().any(|s| shares_run(sentence, s, 5)) {
         out.push("you already said that earlier in this chat".into());
     }
     if first && stale_opening(sentence, d) {
@@ -452,7 +489,6 @@ mod tests {
             }
         }
         assert!(bank().len() > 150 && warm_up().len() >= 19);
-        assert_eq!(echoes(Kind::Sad, &crate::embed::embed("my cat died yesterday"), 1)[0].0, "my dog died");
     }
 
     #[test]
@@ -463,6 +499,14 @@ mod tests {
         assert!(!usable_thought("Cortisol spikes kill retrieval.", Kind::Sad));
         assert!(!usable_thought("Guilt is a physiological response to a perceived threat.", Kind::Sad));
         assert!(!usable_thought("It's a textbook stress response.", Kind::Insult));
+        for t in [
+            "They're making jokes about clothes, which is a classic deflection.",
+            "They sound agitated or bored, maybe both.",
+            "It usually means they're frustrated with something else.",
+            "concerned but playing it cool",
+        ] {
+            assert!(!usable_thought(t, Kind::Joke), "{t}");
+        }
         assert!(usable_thought("A sample size of one proves nothing.", Kind::Argument));
     }
 

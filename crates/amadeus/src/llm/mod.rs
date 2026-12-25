@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Read};
 use std::sync::Arc;
 use std::time::Duration;
 
-pub use llamacpp::LlamaCpp;
+pub use llamacpp::{LlamaCpp, stop};
 pub use ollama::Ollama;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -37,6 +37,17 @@ pub struct Ask {
     pub max_tokens: u32,
     /// Constrain the output to this JSON schema.
     pub schema: Option<Value>,
+    /// Which cached prompt this one continues.
+    pub lane: Lane,
+}
+
+/// Each kind of prompt starts the same way every time. Kept apart, a server can remember
+/// all of them at once.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Lane {
+    Voice,
+    Thought,
+    Other,
 }
 
 /// Called with each piece of text. Return false to stop generating.

@@ -40,7 +40,7 @@ impl Model for Ollama {
             "think": false,
             "keep_alive": "30m",
             "options": {
-                "temperature": ask.temperature, "top_p": 0.95, "min_p": 0.05,
+                "temperature": ask.temperature, "top_p": 1.0, "min_p": 0.1,
                 "num_predict": ask.max_tokens, "num_ctx": self.context,
             },
         });

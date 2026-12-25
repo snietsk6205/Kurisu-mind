@@ -15,7 +15,9 @@ amadeus facts      print what she knows about you
 amadeus pipe       one message per line in, JSON events out (for scripts and tests)";
 
 fn main() {
-    if let Err(e) = run() {
+    let r = run();
+    llm::stop();
+    if let Err(e) = r {
         eprintln!("amadeus: {e:#}");
         std::process::exit(1);
     }
@@ -33,7 +35,9 @@ fn run() -> Result<()> {
                 setup(&cfg)?;
             }
             let name = model.name();
-            ui::run(Mind::new(Store::open(&cfg.db())?, model)?, name, cfg.auto_sleep)
+            let mut mind = Mind::new(Store::open(&cfg.db())?, model)?;
+            mind.drafts = cfg.model.drafts.max(1);
+            ui::run(mind, name, cfg.auto_sleep)
         }
         Some("setup") => setup(&cfg),
         Some("doctor") => doctor(&cfg),
@@ -70,7 +74,9 @@ fn run() -> Result<()> {
 fn wake(cfg: &Config) -> Result<Mind> {
     let model = llm::connect(&cfg.model)?;
     model.ready()?;
-    Mind::new(Store::open(&cfg.db())?, model)
+    let mut mind = Mind::new(Store::open(&cfg.db())?, model)?;
+    mind.drafts = cfg.model.drafts.max(1);
+    Ok(mind)
 }
 
 fn setup(cfg: &Config) -> Result<()> {
@@ -110,8 +116,13 @@ fn doctor(cfg: &Config) -> Result<()> {
     model.ready()?;
     let t = std::time::Instant::now();
     let mut n = 0;
-    let ask =
-        llm::Ask { messages: vec![llm::Msg::user("Count from one to twenty in words.")], temperature: 0.0, max_tokens: 60, schema: None };
+    let ask = llm::Ask {
+        messages: vec![llm::Msg::user("Count from one to twenty in words.")],
+        temperature: 0.0,
+        max_tokens: 60,
+        schema: None,
+        lane: llm::Lane::Other,
+    };
     let mut first = None;
     model.chat(&ask, &mut |_| {
         n += 1;
@@ -150,6 +161,7 @@ fn pipe(cfg: &Config) -> Result<()> {
                     Event::Stage(s) => out(json!({"stage": s})),
                     Event::Thought(t) => out(json!({"thought": t})),
                     Event::Mood(m) => out(json!({"mood": m})),
+                    Event::Draft(s) => out(json!({"draft": s})),
                     Event::Say(s) => out(json!({"say": s})),
                     Event::Done(r) => out(json!({"reply": r})),
                 })?;

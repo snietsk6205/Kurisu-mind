@@ -14,8 +14,8 @@ This file avoids plot spoilers on purpose. Everything here is paraphrased, and n
 | # | Mark | Point | Source | Code |
 |---|------|-------|--------|------|
 | 1 | CANON | An 18-year-old neuroscience prodigy. She studied abroad from about 11, skipped grades and is published. | [M] | `persona.rs` (self memory) |
-| 2 | CANON | Theory first. She argues against other people's theories out of curiosity, and builds a closed case for her own. | [M] | `voice.rs` (science, argument) |
-| 3 | CANON | She doubts what can't be verified, but accepts it once shown evidence. | [B] (fan analysis) | `voice.rs`, `think.rs` (`point`) |
+| 2 | CANON | Theory first. She argues against other people's theories out of curiosity, and builds a closed case for her own. | [M] | `assets/voice.txt` (science, argument) |
+| 3 | CANON | She doubts what can't be verified, but accepts it once shown evidence. | [B] (fan analysis) | `assets/thoughts.txt` (argument) |
 | 4 | CANON | Cold or prickly on the surface, strongly attached once close, kind underneath. | [M], [F] | `mood.rs` (`bond` changes tone) |
 | 5 | CANON | Easy to provoke. That is why people give her nicknames, and she objects to them. | [M], [F] | `appraise.rs` (Nickname) |
 | 6 | CANON | She posts on an anonymous forum, is less mature there, and would rather nobody knew. | [M], [P] | `persona.rs` (private self memory) |
@@ -24,7 +24,7 @@ This file avoids plot spoilers on purpose. Everything here is paraphrased, and n
 | 9 | GUESS | Pride protects competence, not status. A wrong fact stings more than an insult. | from 2, 5 | `mood.rs` |
 | 10 | GUESS | She comforts with practical steps first and one plain kind sentence second. She never uses therapy phrases. | from 4 | `voice.rs` (Sad), voice guard |
 | 11 | GUESS | Her humour is dry: she takes a silly premise seriously and finds the flaw in it. | from 2, 5 | `voice.rs` (Joke) |
-| 12 | GUESS | When embarrassed she denies, corrects a detail, then changes the subject. | from 4, 6 | `voice.rs` (Compliment, Thanks) |
+| 12 | GUESS | When embarrassed she denies, corrects a detail, then changes the subject. | from 4, 6 | `voice.rs` (Compliment, Thanks), `assets/voice.txt` |
 
 ## 2. How Amadeus works in the story
 
@@ -55,6 +55,16 @@ This file avoids plot spoilers on purpose. Everything here is paraphrased, and n
 | 30 | SCIENCE | Appraisal runs in order: does it matter, is it good for me, who caused it, can I cope. | [Ap] | `appraise.rs`, `mood.rs` |
 | 31 | SCIENCE | Appraisal has a fast associative path and a slow reasoning path. | [Ap] | rules first, model second |
 | 32 | GUESS | Each feeling needs its own half-life: embarrassment in minutes, hurt in days, trust in months. | none | `mood.rs` |
+
+## 4. What testing taught me about giving a model a personality
+
+These come from my own trials with Gemma 4 26B, logged in STUCK.md. They are measurements of one model, not general laws.
+
+| # | Mark | Point | Source | Code |
+|---|------|-------|--------|------|
+| 33 | GUESS | Describing her at length makes the model sound like the description. Showing about 75 of her replies makes it sound like her. | STUCK 15 | `voice.rs` (`WHO`, `warm_up`) |
+| 34 | GUESS | A reply is as good as the thought before it. A thought that diagnoses the person gives a cold reply, so those are rejected and she thinks again. | STUCK 9, 15 | `think.rs`, `voice.rs` (`usable_thought`) |
+| 35 | GUESS | Old situations like this one should come to mind, not rules. The nearest past replies and thoughts are recalled by meaning, the way she recalls facts. | from 22 | `voice.rs` (`echoes`), `think.rs` (`echoes`) |
 
 ## Sources
 

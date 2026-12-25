@@ -4,7 +4,7 @@
 |------|----------|---------|
 | [potion-base-8M](https://huggingface.co/minishlab/potion-base-8M) by Minish Lab | The word table behind her associative memory. Converted to int8 and compiled in as `crates/amadeus/assets/potion-8m-int8.bin` | MIT |
 | [Gemma 4](https://ai.google.dev/gemma) by Google | The language model. Downloaded by you, not included here | See the model page |
-| [Unsloth's Gemma 4 26B-A4B GGUF](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF) | The compressed file she is tested with | See the model page |
+| [Google's Gemma 4 26B-A4B QAT GGUF](https://huggingface.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf) | The compressed file she is tested with | See the model page |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) and [Ollama](https://github.com/ollama/ollama) | Running the model. Used over HTTP, no code copied | MIT |
 | [ratatui](https://github.com/ratatui/ratatui), [rusqlite](https://github.com/rusqlite/rusqlite), [ureq](https://github.com/algesten/ureq) and the other crates in `Cargo.lock` | The program | MIT or Apache-2.0 |
 

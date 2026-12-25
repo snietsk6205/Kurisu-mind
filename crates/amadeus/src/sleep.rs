@@ -3,7 +3,7 @@
 //! strengthened, trivia is allowed to fade, and she wakes up calmer.
 
 use crate::embed::{cosine, embed};
-use crate::llm::{Ask, Model, Msg, ask_json};
+use crate::llm::{Ask, Lane, Model, Msg, ask_json};
 use crate::recall::{THRESHOLD, activation, stems};
 use crate::store::{Episode, Kind, Message, Store};
 use anyhow::Result;
@@ -106,7 +106,7 @@ fn gist(model: &dyn Model, ms: &[Message], who: &str) -> Result<Episode> {
              feeling: how it left you, a few words.\nimportance: 1 for small talk, 5 for a real conversation, 9 for something neither of you will forget."
         )),
     ];
-    let v = ask_json(model, &Ask { messages, temperature: 0.2, max_tokens: 260, schema: Some(schema) })?;
+    let v = ask_json(model, &Ask { messages, temperature: 0.2, max_tokens: 260, schema: Some(schema), lane: Lane::Other })?;
     let gist = v["gist"].as_str().unwrap_or("").trim().to_string();
     let (valence, arousal) = felt(ms);
     Ok(Episode {
@@ -139,7 +139,7 @@ fn realise(model: &dyn Model, store: &Store, who: &str) -> Result<Option<String>
             "Diary entries:\n{list}\n\nrealisation: one sentence, starting with \"I\", on what you now understand about {who} or about how the two of you get on."
         )),
     ];
-    let v = ask_json(model, &Ask { messages, temperature: 0.4, max_tokens: 140, schema: Some(schema) })?;
+    let v = ask_json(model, &Ask { messages, temperature: 0.4, max_tokens: 140, schema: Some(schema), lane: Lane::Other })?;
     Ok(v["realisation"].as_str().map(|s| s.trim().to_string()).filter(|s| s.len() > 10))
 }
 

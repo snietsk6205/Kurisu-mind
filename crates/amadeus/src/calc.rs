@@ -91,7 +91,17 @@ pub fn digits(text: &str) -> String {
 
 /// Everything Rust can settle without asking the model.
 pub fn settle(text: &str) -> Option<Sum> {
-    equation(text).or_else(|| clock(text)).or_else(|| prime(text)).or_else(|| find(text))
+    equation(text).or_else(|| clock(text)).or_else(|| prime(text)).or_else(|| find(text).filter(|s| is_the_question(text, s)))
+}
+
+/// "How many zeros are at the end of 75 factorial" contains a sum, but isn't asking for it.
+fn is_the_question(text: &str, sum: &Sum) -> bool {
+    let twist = regex::Regex::new(
+        r"(?i)\b(zero(e?s)|digits?|last|first|remainder|end|factors?|divisors?|how many|how long|average|mean|more|less|fewer|left|nearest|round(ed)?|then|twice|double|triple|change|each|per|between|below|under|above)\b",
+    )
+    .unwrap();
+    let inside = numbers(&digits(&sum.expr));
+    !twist.is_match(text) && numbers(&digits(text)).iter().all(|n| inside.iter().any(|i| (i - n).abs() < 1e-9))
 }
 
 /// "if x + 9 = 4x - 12 then what is x". Linear and quadratic.
@@ -594,6 +604,10 @@ mod tests {
             ("is 97 a prime number", "yes, 97 is prime"),
         ] {
             assert_eq!(settle(q).map(|s| s.answer).as_deref(), Some(a), "{q}");
+        }
+        assert_eq!(settle("hey what's 15% of 240, quick").map(|s| s.answer).as_deref(), Some("36"));
+        for q in ["how many zeros are at the end of 75 factorial?", "what's 12 times 4 if I then lose 5", "last digit of 7^4?"] {
+            assert_eq!(settle(q), None, "{q}");
         }
         for q in ["my exam starts at 9:30, wish me luck", "x marks the spot", "what time is it?", "a = b is a lie"] {
             assert_eq!(settle(q), None, "{q}");

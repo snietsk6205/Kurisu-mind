@@ -2,7 +2,7 @@
 //! whether it changes something she already knew.
 
 use crate::embed::{cosine, embed};
-use crate::llm::{Ask, Model, Msg, ask_json};
+use crate::llm::{Ask, Lane, Model, Msg, ask_json};
 use crate::mood::Mood;
 use crate::recall::{Query, recall, stems};
 use crate::store::{Fact, Kind, Message, Store};
@@ -68,7 +68,7 @@ pub fn digest(model: &dyn Model, store: &mut Store, m: &Message, before: Option<
         Msg::system(NOTES),
         Msg::user(format!("The person is {who}. Notes you already have:\n{list}\n\n{context}On {date}, {who} wrote: \"{}\"", m.text)),
     ];
-    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 500, schema: Some(schema) })?;
+    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 500, schema: Some(schema), lane: Lane::Other })?;
 
     let mut add: Vec<(Fact, Option<i64>)> = Vec::new();
     let mut again = Vec::new();

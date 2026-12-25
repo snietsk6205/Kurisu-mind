@@ -29,3 +29,18 @@ With many example turns before it, the model often skipped the thinking lines an
 
 ## 17. Three drafts, then choose
 Adds about 60% to the reply time and most drafts were thrown out by the checks. Kept behind `AMADEUS_DRAFTS=1`, off by default, in case the short persona isn't enough.
+
+## 18. Blind trials 1 and 2 with Google's own Gemma 4 26B
+5.9 and 5.5 out of 10. Prompting took it about as far as it goes: it explains, restates and soothes. "You know real facts, use one" turned every reply into dopamine loops.
+
+## 19. Showing her the examples closest to each message
+Meant to work like human memory for similar situations. In practice she copied their content ("your teacher has a hundred students" to someone who never mentioned a teacher). The examples now only open the prompt, always the same ones.
+
+## 20. One prompt for thinking and talking
+Saves re-reading, but the analysis leaks into the voice. Split into two prompts with a cache slot each.
+
+## 21. Handing her the whole thought when she speaks
+She then paraphrases the thought instead of talking. Each of three drafts now sees a different piece of it (nothing, what she won't admit, how she feels), and she picks one.
+
+## 22. Letting the server choose the cache slot
+With four kinds of prompt and three slots it kept evicting the longest one: 4 minutes a message. Fixed slots per kind: about 1 minute, three drafts included. Ollama has no such control, so llama.cpp is now the default and Ollama the alternative.

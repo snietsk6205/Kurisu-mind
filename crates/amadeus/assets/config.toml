@@ -4,15 +4,22 @@ auto_sleep = true          # sort yesterday's chat into long-term memory on the 
 # memory = "/path/to/memory.db"
 
 [model]
-backend = "ollama"         # "ollama" or "llamacpp"
+# Pick one. It's `owner/repo/file.gguf` on Hugging Face, or the full path of a file you have.
+# Graphics memory and RAM together must hold it.
 
-# Pick one. Sizes are the download. RAM and graphics memory together must hold it.
-name = "hf.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf"    # 14.4 GB, the one she is tested with
-# name = "hf.co/google/gemma-4-12B-it-qat-q4_0-gguf"      # 7.0 GB, stiffer voice
-# name = "hf.co/google/gemma-4-E4B-it-qat-q4_0-gguf"      # 5.2 GB, fits a 6 GB card completely, less like her
+# 14.3 GB, the one she is tested with
+name = "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-IQ4_XS.gguf"
+# 17.2 GB, a little sharper if you have the memory to spare
+# name = "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-Q4_K_M.gguf"
 
-context = 12288
+context = 16384
+drafts = 3                 # replies she tries out before sending the best one. 1 is faster
 
-# For llama.cpp instead, start `llama-server -m model.gguf --jinja --cache-ram 256 --port 8080` and set:
-# backend = "llamacpp"
+# Amadeus starts llama-server by itself. To use one you run yourself:
 # url = "http://127.0.0.1:8080"
+# Extra options for it, for example to use fewer cores:
+# args = ["-t", "4"]
+
+# Ollama works too, a little slower, because it re-reads her instructions more often:
+# backend = "ollama"
+# name = "hf.co/mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF:IQ4_XS"

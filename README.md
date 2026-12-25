@@ -9,12 +9,12 @@ She is an AI, and she'll say so if you ask. She's a friend, not a romance.
 ```bash
 sudo pacman -S --needed git rust ollama-cuda
 sudo systemctl enable --now ollama
-git clone https://github.com/snietsk6205/Kurisu-mind
+git clone -b claude/eager-cray-o9xxh8 https://github.com/snietsk6205/Kurisu-mind
 cargo install --path Kurisu-mind/crates/amadeus
 ~/.cargo/bin/amadeus
 ```
 
-The last line starts her. The first time, it also downloads the model (14.4 GB), so give it a while. No NVIDIA card? Use `ollama` instead of `ollama-cuda`.
+The `-b` part is needed until this branch is merged into `main`. The last line starts her. The first time, it also downloads the model (14.4 GB), so give it a while. No NVIDIA card? Use `ollama` instead of `ollama-cuda`.
 
 ## Talking to her
 

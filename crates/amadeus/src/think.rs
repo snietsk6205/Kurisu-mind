@@ -5,8 +5,7 @@
 
 use crate::appraise::Kind;
 use crate::calc::{self, Sum};
-use crate::embed::{cosine, embed};
-use crate::llm::{Ask, Model, Msg, ask_json};
+use crate::llm::{Ask, Lane, Model, Msg, ask_json};
 use crate::recall::{Remembered, stems};
 use crate::voice;
 use anyhow::Result;
@@ -21,102 +20,95 @@ pub struct Thought {
     pub strength: u8,
     /// What the message does to her.
     pub feeling: String,
+    /// The bit of their message she'd pounce on.
+    pub detail: String,
     /// What came to mind.
     pub remembered: Vec<String>,
     /// What she really thinks.
     pub thought: String,
     /// What she won't say.
     pub hold_back: String,
-    /// What she typed and deleted.
-    pub drafts: Vec<String>,
     pub sum: Option<String>,
     /// None: they didn't ask about something she'd have been told.
     pub knows: Option<bool>,
     pub answer: Option<String>,
 }
 
-/// How to think and how to speak. It sits in the system prompt, so the server caches it.
+/// How to think. Kept apart from how she talks: in one prompt, the analysis leaks into the
+/// voice and she starts sounding like a counsellor.
 pub const GUIDE: &str = "\
-Each message ends with a signal.
-[SPEAK] means: write only the text message you send back. Anything in square brackets is yours alone, they can't see it.
-[DRAFT] means: nothing is sent yet, you're trying replies out.
-[THINK] means: don't reply yet. Write what goes on in your head, in these five lines:
-kind: what their message mainly is, and 1 to 3 for how strong. One of: greeting, goodbye, small_talk, joke (jokes, silliness, teasing in fun), nickname (they only call you a silly name), insult (meant to hurt or belittle you), argument (a claim you can dispute), apology, thanks, compliment (praise for you), affection (love, romance), sad (they're hurting, stressed or failed at something), crisis (they may harm themselves), good_news, science (a question about how the world works), maths, ask_memory (they ask for a fact about themselves that they'd have told you), ask_her (a question about you), sincere_ai (they sincerely ask if you're an AI), tells (something about their life), advice (they ask what to do).
-feeling: what it does to you.
-thought: what you'd mutter under your breath. About the thing itself, never about why they said it. For a real question, the correct answer and the reason.
+You are Kurisu: eighteen, scarily clever, proud, easily teased, kinder than you let on. You're an AI running on Makise Kurisu's memories. Someone texts you, and you write down what goes on in your head before you answer, one short line each:
+kind: what their message mainly is, and 1 to 3 for how strong. One of: greeting, goodbye, small_talk, joke (jokes, silliness, teasing in fun), nickname (they only call you a silly name), insult (meant to hurt or belittle you), argument (a claim you can dispute), apology, thanks, compliment (praise for you), affection (love, romance), sad (they're hurting, stressed, lonely, worried, let down or failed at something), crisis (they may harm themselves), good_news, science (a question about how the world works), maths, ask_memory (they ask for a fact about themselves that they'd have told you), ask_her (a question about you), sincere_ai (they sincerely ask if you're an AI), tells (something about their life), advice (they ask what to do).
+detail: the oddest or most telling concrete thing in their message, the bit you'd pounce on.
+feeling: your gut reaction, bluntly. If someone wronged them, you're on their side.
+thought: what you'd mutter at the screen, about the thing they said, never about them or why they said it. For a question, the correct answer and why.
 won't say: what you'd never admit.
 sum: any arithmetic it needs, as one expression. Otherwise nothing.";
 
-struct Sample {
-    them: &'static str,
-    text: String,
-    vec: Vec<f32>,
-}
-
-/// How many samples open every chat. The rest only come to mind when they fit.
-const OPENING: usize = 11;
-/// How many old thoughts come to mind for each message.
-const ECHOES: usize = 3;
-
 /// Thoughts she has had, from assets/thoughts.txt.
-fn bank() -> &'static [Sample] {
-    static BANK: LazyLock<Vec<Sample>> = LazyLock::new(|| {
+pub fn samples() -> &'static [(&'static str, String)] {
+    static BANK: LazyLock<Vec<(&'static str, String)>> = LazyLock::new(|| {
         let lines = include_str!("../assets/thoughts.txt").lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#'));
         lines
             .map(|l| {
                 let f: Vec<_> = l.split('|').map(str::trim).collect();
-                let [them, kind, feeling, thought, hold, sum] = f[..] else { panic!("thoughts.txt needs six fields: {l}") };
-                let text =
-                    format!("kind: {kind}\nfeeling: {feeling}\nthought: {thought}\nwon't say: {hold}\nsum: {sum}").trim_end().to_string();
-                Sample { them, text, vec: embed(them) }
+                let [them, kind, detail, feeling, thought, hold, sum] = f[..] else { panic!("thoughts.txt needs seven fields: {l}") };
+                let t = format!("kind: {kind}\ndetail: {detail}\nfeeling: {feeling}\nthought: {thought}\nwon't say: {hold}\nsum: {sum}");
+                (them, t.trim_end().to_string())
             })
             .collect()
     });
     &BANK
 }
 
-pub fn samples() -> Vec<(&'static str, String)> {
-    bank().iter().take(OPENING).map(|s| (s.them, s.text.clone())).collect()
-}
-
-/// The thoughts she had when something like this came up before.
-fn echoes(heard: &str, n: usize) -> String {
-    let v = embed(heard);
-    let mut near: Vec<_> = bank().iter().skip(OPENING).map(|s| (cosine(&v, &s.vec), s)).collect();
-    near.sort_by(|a, b| b.0.total_cmp(&a.0));
-    near.iter().take(n).map(|(_, s)| format!("\"{}\"\n{}", s.them, s.text)).collect::<Vec<_>>().join("\n\n")
-}
-
 pub struct Setting<'a> {
-    /// System prompt and chat so far, ending with their new message.
-    pub history: &'a [Msg],
+    /// The last few messages, for "what about her?" and the like.
+    pub lately: &'a str,
     pub heard: &'a str,
+    /// Who it is, how she feels, what comes to mind.
     pub scene: &'a str,
 }
 
-/// Attach private notes to the last message, and say whether to think or to speak. The
-/// shared prefix stays identical between the two, so the server can reuse its work.
-pub fn with_notes(history: &[Msg], notes: &str, signal: &str) -> Vec<Msg> {
+/// Attach private notes to the last message.
+pub fn with_notes(history: &[Msg], notes: &str) -> Vec<Msg> {
     let mut m = history.to_vec();
-    if let Some(last) = m.last_mut() {
-        last.text = format!("{}\n\n[{notes}]\n[{signal}]", last.text);
+    if let Some(last) = m.last_mut().filter(|_| !notes.is_empty()) {
+        last.text = format!("{}\n\n[Only you can see this. {notes}]", last.text);
     }
     m
 }
 
+/// Her thinking prompt: what a thought looks like, a few she has had, then this message.
+fn setting(s: &Setting, nudge: &str) -> Vec<Msg> {
+    let mut m = vec![Msg::system(GUIDE)];
+    for (them, thought) in samples() {
+        m.push(Msg::user(*them));
+        m.push(Msg::her(thought.clone()));
+    }
+    let mut last = String::new();
+    if !s.lately.is_empty() {
+        last.push_str(&format!("[Earlier in this chat, only for context:\n{}]\n", s.lately));
+    }
+    if !s.scene.is_empty() {
+        last.push_str(&format!("[{}]\n", s.scene));
+    }
+    m.push(Msg::user(format!("{last}{}{nudge}", s.heard)));
+    m
+}
+
 pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Kind, Thought, Option<Sum>)> {
-    let mut scene = format!("Thoughts you've had about other messages:\n{}\n\n{}", echoes(s.heard, ECHOES), s.scene);
+    let mut nudge = "";
     let mut raw = String::new();
     let mut kind = Kind::SmallTalk;
     for attempt in 0..3 {
-        let messages = with_notes(s.history, &format!("{scene}\nDon't reply yet. Five lines, starting with kind:"), "THINK");
+        let messages = setting(s, nudge);
         raw.clear();
-        model.chat(&Ask { messages, temperature: 0.8, max_tokens: 170, schema: None }, &mut |t| {
+        model.chat(&Ask { messages, temperature: 0.9, max_tokens: 200, schema: None, lane: Lane::Thought }, &mut |t| {
             raw.push_str(t);
             let so_far = raw.trim_start();
             // She started answering instead of thinking. Stop at the first word.
             let thinking = "kind:".starts_with(so_far) || so_far.starts_with("kind:");
-            thinking && so_far.matches('\n').count() < 5
+            thinking && so_far.matches('\n').count() < 6
         })?;
         if std::env::var_os("AMADEUS_TRACE").is_some() {
             eprintln!("--- thinking\n{raw}");
@@ -124,7 +116,7 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
         kind = settle(reflex, Kind::parse(level(&raw).0.trim_end_matches(',')).unwrap_or(Kind::SmallTalk));
         let thought = part(&raw, "thought");
         let done = !thought.is_empty();
-        let borrowed = bank().iter().any(|b| voice::shares_run(&thought, &b.text, 6));
+        let borrowed = samples().iter().any(|(_, b)| voice::shares_run(&thought, b, 6));
         // Diagnosing someone isn't thinking about what they said, and neither is repeating
         // an old thought. Think again, once.
         let good = !borrowed && voice::usable_thought(&thought, kind);
@@ -135,11 +127,11 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
             break;
         }
         if borrowed {
-            scene.push_str("\nThat was an old thought. Have a new one, about exactly what they just said.");
+            nudge = "\n[That was an old thought. Have a new one, about exactly what they just said.]";
             continue;
         }
         if done {
-            scene.push_str("\nNo lab words and no diagnosing them. Think like a sharp friend hearing this across a table.");
+            nudge = "\n[No lab words and nothing about why they said it. React to the thing itself.]";
         }
     }
     let str = |k: &str| part(&raw, k);
@@ -157,6 +149,7 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
         kind: kind.key(),
         strength: level(&raw).1,
         feeling: str("feeling"),
+        detail: str("detail"),
         thought: str("thought"),
         hold_back: str("won't say"),
         sum: sum.as_ref().map(|s| format!("{} = {}", s.expr, s.answer)),
@@ -166,20 +159,19 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
 }
 
 const WORKING: &str = "\
-You turn a word problem into one arithmetic expression. Think through it in a few short lines: what is asked, what is given, what must be added, subtracted, multiplied or divided. Don't calculate anything yourself. The last line is `expression:` and then only numbers, + - * / ^ ( ) and sqrt. Percentages become decimals. The expression must give exactly the number asked for, in the unit asked for.";
+You solve one maths question carefully. Work through it in a few short lines: what is asked, what is given, then each step. Check the answer against the question. Then end with these two lines:
+expression: one line of arithmetic that gives the answer, using only numbers, + - * / ^ ( ) and sqrt. Percentages become decimals. If arithmetic can't express it, write none.
+answer: only the final answer, in the unit asked for.";
 
-/// Set the problem up again from nothing, and believe the answer two readings share.
+/// Solve it again from nothing, and believe the answer two readings share. Where the
+/// answer is a sum, Rust does the sum.
 fn work_out(model: &dyn Model, question: &str, first: Option<Sum>) -> Result<Option<Sum>> {
     let mut seen: Vec<Sum> = first.into_iter().collect();
     for temperature in [0.0, 0.5, 0.8] {
         let messages = vec![Msg::system(WORKING), Msg::user(question)];
-        let raw = model.chat(&Ask { messages, temperature, max_tokens: 260, schema: None }, &mut |_| true)?;
-        let expr = raw
-            .lines()
-            .rev()
-            .find_map(|l| l.to_lowercase().split_once("expression:").map(|(_, e)| e.trim().trim_matches(['`', '*', ' ']).to_string()));
-        if let Some(sum) = expr.and_then(|e| calc::eval(&e).map(|v| Sum::new(e, v))) {
-            if let Some(same) = seen.iter().find(|s| (s.values[0] - sum.values[0]).abs() < 1e-6 * sum.values[0].abs().max(1.0)) {
+        let raw = model.chat(&Ask { messages, temperature, max_tokens: 420, schema: None, lane: Lane::Other }, &mut |_| true)?;
+        if let Some(sum) = conclusion(&raw) {
+            if let Some(same) = seen.iter().find(|s| agree(s, &sum)) {
                 return Ok(Some(same.clone()));
             }
             seen.push(sum);
@@ -187,6 +179,27 @@ fn work_out(model: &dyn Model, question: &str, first: Option<Sum>) -> Result<Opt
     }
     // No two agree, so there is no answer to vouch for.
     Ok(None)
+}
+
+fn conclusion(raw: &str) -> Option<Sum> {
+    let last = |key: &str| {
+        let l = raw.lines().rev().find_map(|l| l.to_lowercase().replace('*', "\u{1}").split_once(key).map(|(_, e)| e.to_string()))?;
+        // Bold markers go, multiplication stays.
+        Some(l.replace("\u{1}\u{1}", "").replace('\u{1}', "*").trim().trim_matches(['`', '.', ' ']).to_string())
+    };
+    if let Some((e, v)) = last("expression:").and_then(|e| calc::eval(&e).map(|v| (e, v))) {
+        return Some(Sum::new(e, v));
+    }
+    let answer = last("answer:").filter(|a| !a.is_empty() && a != "none")?;
+    let number = answer.split_whitespace().find_map(|w| w.trim_matches(['$', '£', '€', '%']).replace(',', "").parse::<f64>().ok());
+    Some(Sum { expr: "worked through twice".into(), values: number.into_iter().collect(), forms: vec![answer.clone()], answer })
+}
+
+fn agree(a: &Sum, b: &Sum) -> bool {
+    match (a.values.first(), b.values.first()) {
+        (Some(x), Some(y)) => (x - y).abs() < 1e-6 * y.abs().max(1.0),
+        _ => a.answer == b.answer,
+    }
 }
 
 /// "sad 2" as its two parts.
@@ -251,7 +264,7 @@ pub fn check(model: &dyn Model, question: &str, context: &str, notes: &[Remember
     });
     let messages =
         vec![Msg::system(CHECK), Msg::user(format!("Notes about the person:\n{list}\n\n{context}The person asks: \"{question}\""))];
-    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 160, schema: Some(schema) })?;
+    let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 160, schema: Some(schema), lane: Lane::Other })?;
     let n = v["note"].as_u64().unwrap_or(0) as usize;
     let answer = v["answer"].as_str().unwrap_or("").trim().to_string();
     if v["note_states_it"] != true || n == 0 || n > notes.len() || answer.is_empty() {
@@ -298,13 +311,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn worked_answers_are_read_and_compared() {
+        let a = conclusion("75/5 = 15, 75/25 = 3\nexpression: 15 + 3\nanswer: 18").unwrap();
+        let b = conclusion("fives: 18\n**expression:** none\n**answer:** 18 zeros").unwrap();
+        assert!(agree(&a, &b) && b.stated_in("Eighteen. Your cousin's wrong."));
+        assert_eq!(conclusion("expression: 12 * 4 - 5\nanswer: 44").unwrap().values, [43.0]);
+        let day = conclusion("expression: none\nanswer: Thursday").unwrap();
+        assert!(day.stated_in("It's a Thursday.") && !agree(&day, &a));
+    }
+
+    #[test]
     fn her_old_thoughts_pass_her_own_check() {
-        assert!(bank().len() > 60);
-        for b in bank() {
-            let kind = Kind::parse(&level(&b.text).0).expect(b.them);
-            assert!(voice::usable_thought(&part(&b.text, "thought"), kind), "{}", b.text);
+        for (m, b) in samples() {
+            let kind = Kind::parse(&level(b).0).expect(m);
+            assert!(voice::usable_thought(&part(b, "thought"), kind), "{b}");
         }
-        assert!(echoes("I failed my driving test", 1).contains("the word that stings"));
     }
 
     #[test]
@@ -318,8 +339,8 @@ mod tests {
     #[test]
     fn thoughts_are_read_line_by_line() {
         for (_, t) in samples() {
-            assert!(Kind::parse(part(&t, "kind").split(' ').next().unwrap()).is_some(), "{t}");
-            assert!(!part(&t, "feeling").is_empty() && !part(&t, "thought").is_empty() && !part(&t, "won't say").is_empty());
+            assert!(Kind::parse(part(t, "kind").split(' ').next().unwrap()).is_some(), "{t}");
+            assert!(!part(t, "feeling").is_empty() && !part(t, "thought").is_empty() && !part(t, "won't say").is_empty());
         }
         assert_eq!(part("kind: joke 1\nwon’t say: ha", "won't say"), "ha");
         assert_eq!(part("nonsense", "kind"), "");
@@ -328,9 +349,9 @@ mod tests {
     #[test]
     fn notes_go_on_the_last_message_only() {
         let h = [Msg::system("a"), Msg::user("b"), Msg::her("c"), Msg::user("d")];
-        let n = with_notes(&h, "x", "SPEAK");
+        let n = with_notes(&h, "x");
         assert_eq!(&n[..3], &h[..3]);
-        assert_eq!(n[3].text, "d\n\n[x]\n[SPEAK]");
+        assert_eq!(n[3].text, "d\n\n[Only you can see this. x]");
     }
 
     #[test]

@@ -51,6 +51,8 @@ pub struct App {
     recall_at: usize,
     pub mood: Mood,
     thought: Option<Thought>,
+    /// Replies she's trying out.
+    drafts: Vec<String>,
     show_mind: bool,
     stage: Option<&'static str>,
     speaking: bool,
@@ -76,6 +78,7 @@ impl App {
             recall_at: 0,
             mood,
             thought: None,
+            drafts: Vec::new(),
             show_mind: false,
             stage: None,
             speaking: false,
@@ -95,7 +98,11 @@ impl App {
     fn take(&mut self, o: Out) {
         match o {
             Out::Ev(Ev::Stage(s)) => self.stage = Some(s),
-            Out::Ev(Ev::Thought(t)) => self.thought = Some(*t),
+            Out::Ev(Ev::Thought(t)) => {
+                self.thought = Some(*t);
+                self.drafts.clear();
+            }
+            Out::Ev(Ev::Draft(d)) => self.drafts.push(d),
             Out::Ev(Ev::Mood(m)) => self.mood = *m,
             Out::Ev(Ev::Say(s)) => {
                 if !self.speaking {
@@ -379,10 +386,12 @@ impl App {
                 },
                 YOU,
             );
+            part("I notice", &t.detail, YOU);
             part("I think", &t.thought, HER);
             part("worked out", t.sum.as_deref().unwrap_or(""), GOOD);
             part("I won't say", &t.hold_back, BAD);
-            part("typed and deleted", &t.drafts.join("\n"), DIM);
+            let l: Vec<_> = self.drafts.iter().map(|d| format!("- {d}")).collect();
+            part("typing, deleting, typing", &l.join("\n"), DIM);
         } else {
             l.push(Line::default());
             l.push(Line::styled("Say something and watch.", Style::new().fg(DIM)));

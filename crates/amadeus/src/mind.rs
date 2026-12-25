@@ -4,7 +4,7 @@
 use crate::appraise::{self, Kind};
 use crate::digest::{self, Learned};
 use crate::embed::{cosine, embed};
-use crate::llm::{Ask, Model, Msg};
+use crate::llm::{Ask, Lane, Model, Msg};
 use crate::mood::Mood;
 use crate::recall::{Query, Remembered, recall};
 use crate::store::{Kind as Mem, Message, Store};
@@ -23,8 +23,6 @@ const FOCUS: usize = 4;
 const VERBATIM: i64 = 8;
 const BLOCK: i64 = 16;
 const FACTS: usize = 10;
-/// Examples of herself she recalls for each reply.
-const ECHOES: usize = 4;
 /// What her notes call someone who hasn't given a name yet.
 const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
@@ -37,6 +35,8 @@ pub enum Event {
     Thought(Box<Thought>),
     Mood(Box<Mood>),
     /// A sentence that passed the guard.
+    /// A reply she typed and may not send.
+    Draft(String),
     Say(String),
     Done(String),
 }
@@ -48,46 +48,40 @@ pub struct Mind {
     clock_matters: bool,
     /// Added to the clock, so tests can live through weeks.
     skew: i64,
+    /// How many replies she tries out before sending one. 1 streams the first straight out.
+    pub drafts: usize,
     /// Drafts thrown away, and replies that needed the fallback line.
     pub redrafts: u32,
     pub fallbacks: u32,
 }
 
-/// Practice before the real chat: how she talks, and now and then how she thinks.
+/// Practice before the real chat: how she talks.
 fn warm_up() -> Vec<Msg> {
-    let mut thoughts = think::samples().into_iter();
-    let mut out = Vec::new();
-    for (i, (them, her)) in voice::warm_up().into_iter().enumerate() {
-        out.push(Msg::user(format!("{them}\n[SPEAK]")));
-        out.push(Msg::her(her));
-        if i % 6 == 2
-            && let Some((m, t)) = thoughts.next()
-        {
-            out.push(Msg::user(format!("{m}\n[THINK]")));
-            out.push(Msg::her(t));
-        }
-    }
-    out
+    voice::warm_up().into_iter().flat_map(|(them, her)| [Msg::user(them), Msg::her(her)]).collect()
 }
 
 pub fn date(at: i64) -> String {
     Local.timestamp_opt(at, 0).single().map(|t| t.format("%A %-d %B %Y").to_string()).unwrap_or_default()
 }
 
-/// Her notes, after how she has handled moments like this one.
-fn with_echoes(notes: &str, duty: &Duty) -> String {
-    let near = duty.kind.map(|k| voice::echoes(k, &embed(&duty.heard), ECHOES)).unwrap_or_default();
-    if near.is_empty() {
-        return notes.to_string();
+#[derive(Default)]
+struct Draft {
+    kept: Vec<String>,
+    /// What was wrong with the sentences that were dropped.
+    bad: Vec<String>,
+    rejected: Vec<String>,
+}
+
+impl Draft {
+    fn text(&self) -> String {
+        self.kept.join(" ")
     }
-    let l: Vec<_> = near.iter().map(|(q, a)| format!("\"{q}\" -> \"{a}\"")).collect();
-    format!("Things you've said to other people in moments like this. Same spirit, new words:\n{}\n{notes}", l.join("\n"))
 }
 
 impl Mind {
     pub fn new(store: Store, model: Arc<dyn Model>) -> Result<Self> {
         let skew = std::env::var("AMADEUS_CLOCK_SKEW").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-        let m = Self { store, model, focus: vec![], clock_matters: true, skew, redrafts: 0, fallbacks: 0 };
+        let m = Self { store, model, focus: vec![], clock_matters: true, skew, drafts: 3, redrafts: 0, fallbacks: 0 };
         persona::seed(&m.store, m.now())?;
         Ok(m)
     }
@@ -116,7 +110,7 @@ impl Mind {
 
     /// The conversation as the model sees it.
     fn history(&self) -> Result<(Vec<Msg>, Vec<String>)> {
-        let mut h = vec![Msg::system(format!("{}\n\n{}", voice::WHO, think::GUIDE))];
+        let mut h = vec![Msg::system(voice::WHO)];
         let mut recent = self.verbatim()?;
         if let Some(cut) = (1..recent.len()).rev().find(|i| recent[*i].at - recent[*i - 1].at > CHAT_GAP) {
             recent.drain(..cut);
@@ -162,8 +156,17 @@ impl Mind {
         let scene = self.scene(&who, &mood, &memories, now);
 
         on(Event::Stage("thinking"));
+        let chat = &history[1 + warm_up().len()..];
+        let lately: Vec<_> = chat[..chat.len().saturating_sub(1)]
+            .iter()
+            .rev()
+            .take(4)
+            .rev()
+            .map(|m| format!("{}: {}", if m.role == "user" { "them" } else { "you" }, m.text))
+            .collect();
+        let lately = lately.join("\n");
         let reflex = appraise::reflex(text);
-        let (mut kind, mut t, sum) = think::think(&*self.model, &Setting { history: &history, heard: text, scene: &scene }, reflex)?;
+        let (mut kind, mut t, sum) = think::think(&*self.model, &Setting { lately: &lately, heard: text, scene: &scene }, reflex)?;
         t.remembered = memories.iter().filter(|m| m.relevance > 0.3).take(FOCUS).map(|m| think::line(m, now)).collect();
 
         if kind == Kind::AskMemory || reflex == Some(Kind::AskMemory) {
@@ -215,13 +218,7 @@ impl Mind {
         };
         let scene = self.scene(&who, &mood, if duty.unknown { &[] } else { &memories }, now);
         let notes = self.stage_notes(kind, &t, scene, &selves, sum.as_ref());
-        if std::env::var_os("AMADEUS_DRAFTS").is_some() {
-            t.drafts = self.draft(&history, &notes, &duty)?;
-        }
-        let reply = self.speak(&history, &notes, &t.drafts, &duty, on)?;
-        t.drafts.retain(|d| !reply.contains(d.trim_end_matches(['.', '!', '?'])));
-        self.store.save_thought(id, &serde_json::to_string(&t)?)?;
-        on(Event::Thought(Box::new(t)));
+        let reply = self.speak(&history, &notes, &t, &duty, on)?;
         self.store.add_message(self.now(), true, &reply)?;
 
         let used: Vec<_> = memories.iter().filter(|m| m.relevance > 0.45).map(|m| (m.kind, m.id)).collect();
@@ -294,15 +291,6 @@ impl Mind {
             let l: Vec<_> = selves.iter().map(|(x, p)| format!("- {x}{}", if *p { " (private, hint at most)" } else { "" })).collect();
             s.push(format!("About yourself:\n{}", l.join("\n")));
         }
-        // An answer about facts doesn't need her feelings about it, and guesses would leak in.
-        if t.knows.is_none() && kind != Kind::Crisis {
-            if voice::usable_thought(&t.thought, kind) {
-                s.push(format!("You're thinking: {}", t.thought));
-            }
-            if voice::usable_thought(&t.hold_back, kind) {
-                s.push(format!("You won't admit: {}", t.hold_back));
-            }
-        }
         if let Some(d) = voice::direction(kind) {
             s.push(d.to_string());
         }
@@ -323,118 +311,116 @@ impl Mind {
         s.join("\n")
     }
 
-    /// Type a few different replies and send none of them. The first thing that comes to
-    /// mind is the stiff one. Seeing it written down next to two others is what shows it.
-    fn draft(&self, history: &[Msg], notes: &str, duty: &Duty) -> Result<Vec<String>> {
-        let ways = match duty.kind {
-            _ if duty.careful() => return Ok(vec![]),
-            Some(Kind::Sad) => {
-                "one very short and plain, one that asks about the thing that happened, one that offers something to do together now"
+    /// One attempt. Every sentence is checked as it comes in, and passed on at once if
+    /// `live`. A bad first sentence spoils the draft. A later one is just left out.
+    fn draft(&self, history: &[Msg], notes: &str, duty: &Duty, fussy: bool, live: bool, on: &mut dyn FnMut(Event)) -> Result<Draft> {
+        let mut n = notes.to_string();
+        if duty.nickname {
+            n.push_str("\nThey called you by a silly name. Object to it.");
+        }
+        let used: Vec<String> = duty.said.iter().rev().take(4).map(|r| format!("\"{}\"", voice::opening(r))).collect();
+        if !used.is_empty() {
+            n.push_str(&format!("\nYour last replies opened with {}. Open differently.", used.join(", ")));
+        }
+        let ask =
+            Ask { messages: think::with_notes(history, n.trim()), temperature: 1.0, max_tokens: 160, schema: None, lane: Lane::Voice };
+        let mut d = Draft::default();
+        let mut buf = String::new();
+        let mut take = |raw: &str, d: &mut Draft| -> bool {
+            let s = voice::clean(raw);
+            if s.is_empty() || d.kept.len() >= 3 {
+                return s.is_empty();
             }
-            Some(Kind::Science | Kind::Advice) => {
-                "one with an everyday picture in it, one that starts with the surprising part, one as short as it can be"
+            // Three replies in a row that end by asking something is an interview.
+            if !d.kept.is_empty() && s.ends_with('?') && voice::too_many_questions(duty) {
+                return true;
             }
-            _ => "one quick and sharp, one where a feeling slips out, one from an angle they won't see coming",
+            let mut f = voice::faults(&s, duty);
+            if fussy {
+                f.extend(voice::blemishes(&s, d.kept.is_empty(), duty));
+            }
+            if f.is_empty() {
+                if live {
+                    on(Event::Say(s.clone()));
+                }
+                d.kept.push(s);
+                return true;
+            }
+            d.rejected.push(s);
+            d.bad.extend(f);
+            !d.kept.is_empty()
         };
-        let n = format!(
-            "{}\nDon't send anything yet. Type three replies you might send, one per line, each starting with \"- \". Make them really different: {ways}.",
-            with_echoes(notes, duty)
-        );
-        let ask = Ask { messages: think::with_notes(history, &n, "DRAFT"), temperature: 0.95, max_tokens: 200, schema: None };
-        let mut raw = String::new();
-        self.model.chat(&ask, &mut |t| {
-            raw.push_str(t);
-            raw.lines().filter(|l| !l.trim().is_empty()).count() < 4
+        self.model.chat(&ask, &mut |piece| {
+            buf.push_str(piece);
+            // Her private notes are starting to come out. Stop at the first character.
+            if d.kept.is_empty() && buf.trim_start().starts_with(['[', '{']) {
+                buf.clear();
+                return false;
+            }
+            while let Some(end) = voice::sentence_end(&buf) {
+                let s: String = buf.drain(..end).collect();
+                if !take(&s, &mut d) {
+                    buf.clear();
+                    return false;
+                }
+            }
+            true
         })?;
-        let lines = raw.lines().filter_map(|l| l.trim().strip_prefix("- ")).map(voice::clean);
-        Ok(lines.filter(|l| voice::faults(l, duty).is_empty() && voice::blemishes(l, true, duty).is_empty()).take(3).collect())
+        if !buf.trim().is_empty() {
+            take(&buf, &mut d);
+        }
+        d.bad.dedup();
+        if std::env::var_os("AMADEUS_DEBUG").is_some() {
+            eprintln!("draft: {} | {:?} | dropped {:?}", d.text(), d.bad, d.rejected);
+        }
+        Ok(d)
     }
 
-    /// Draft, check, redraft. Sentences go out as soon as they pass, except where the whole
-    /// reply has to be right before any of it is shown.
-    fn speak(&mut self, history: &[Msg], notes: &str, drafts: &[String], duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
+    /// Type a few replies, each with a different part of her thoughts in view, and send the
+    /// one that sounds most like her. One draft is a coin toss. The best of three isn't.
+    fn choose(&mut self, history: &[Msg], notes: &str, t: &Thought, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<Option<String>> {
+        let kind = duty.kind.unwrap_or(Kind::SmallTalk);
+        let fit = |x: &str, say: &str| if voice::usable_thought(x, kind) { format!("{say} {x}") } else { String::new() };
+        let moods =
+            [String::new(), fit(&t.hold_back, "Something you'd never admit, though it nearly shows:"), fit(&t.feeling, "How you feel:")];
+        let mut good: Vec<String> = Vec::new();
+        for i in 0..self.drafts {
+            let n = format!("{}\n{notes}", moods[i % moods.len()]);
+            let d = self.draft(history, &n, duty, true, false, on)?;
+            let text = d.text();
+            if voice::whole_faults(&text, duty).is_empty() && !good.contains(&text) {
+                on(Event::Draft(text.clone()));
+                good.push(text);
+            }
+        }
+        self.redrafts += (self.drafts - good.len()) as u32;
+        Ok(match good.len() {
+            0 | 1 => good.pop(),
+            _ => Some(good.swap_remove(voice::favourite(&*self.model, duty, &good)?)),
+        })
+    }
+
+    /// Say something that passes every check. Where the facts matter, nothing is shown until
+    /// the whole reply is right.
+    fn speak(&mut self, history: &[Msg], notes: &str, t: &Thought, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
+        let careful = duty.careful();
+        if !careful
+            && self.drafts > 1
+            && let Some(line) = self.choose(history, notes, t, duty, on)?
+        {
+            on(Event::Say(line.clone()));
+            return Ok(line);
+        }
         let mut avoid: Vec<String> = Vec::new();
         let mut best: Option<(usize, String)> = None;
         for attempt in 0..4 {
-            // Seeing the same examples again is how she'd copy them again.
-            let copied = avoid.iter().any(|a| a.contains("example"));
-            let mut n = if copied { notes.to_string() } else { with_echoes(notes, duty) };
-            if !drafts.is_empty() && attempt < 2 {
-                let l: Vec<_> = drafts.iter().map(|d| format!("- {d}")).collect();
-                n.push_str(&format!(
-                    "\nYou typed these and haven't sent them:\n{}\nSend the one that sounds most alive and most like you. Fix it if it's stiff. Just that one, not all of them.",
-                    l.join("\n")
-                ));
-            }
-            if duty.nickname {
-                n.push_str("\nThey called you by a silly name. Object to it.");
-            }
-            let used: Vec<String> = duty.said.iter().rev().take(5).map(|r| format!("\"{}\"", voice::opening(r))).collect();
-            if !used.is_empty() {
-                n.push_str(&format!("\nYour last replies opened with {}. Open differently.", used.join(", ")));
-            }
+            let mut n = notes.to_string();
             if !avoid.is_empty() {
                 n.push_str(&format!("\nYour last draft was wrong: {}. Write a different one.", avoid.join("; ")));
             }
-            let ask = Ask {
-                messages: think::with_notes(history, &n, "SPEAK"),
-                temperature: 0.85 + 0.05 * f64::from(attempt),
-                max_tokens: 160,
-                schema: None,
-            };
-            let (mut buf, mut kept, mut bad) = (String::new(), Vec::<String>::new(), Vec::<String>::new());
-            let mut rejected: Vec<String> = Vec::new();
-            let careful = duty.careful();
-            {
-                let mut take = |raw: &str, kept: &mut Vec<String>| -> bool {
-                    let s = voice::clean(raw);
-                    if s.is_empty() || kept.len() >= 3 {
-                        return s.is_empty();
-                    }
-                    let mut f = voice::faults(&s, duty);
-                    // Three replies in a row that end by asking something is an interview.
-                    if !kept.is_empty() && s.ends_with('?') && voice::too_many_questions(duty) {
-                        return true;
-                    }
-                    // Style is worth two redrafts, not silence.
-                    if attempt < 2 {
-                        f.extend(voice::blemishes(&s, kept.is_empty(), duty));
-                    }
-                    if f.is_empty() {
-                        if !careful {
-                            on(Event::Say(s.clone()));
-                        }
-                        kept.push(s);
-                        true
-                    } else {
-                        rejected.push(s);
-                        bad.extend(f);
-                        // A bad first sentence spoils the draft. A later one is just left out.
-                        !kept.is_empty()
-                    }
-                };
-                self.model.chat(&ask, &mut |piece| {
-                    buf.push_str(piece);
-                    // Her private notes are starting to come out. Stop at the first character.
-                    if kept.is_empty() && buf.trim_start().starts_with(['[', '{']) || buf.trim_start().starts_with("kind:") {
-                        buf.clear();
-                        return false;
-                    }
-                    while let Some(end) = voice::sentence_end(&buf) {
-                        let s: String = buf.drain(..end).collect();
-                        if !take(&s, &mut kept) {
-                            buf.clear();
-                            return false;
-                        }
-                    }
-                    true
-                })?;
-                if !buf.trim().is_empty() {
-                    take(&buf.clone(), &mut kept);
-                }
-            }
-            let reply = kept.join(" ");
-            bad.dedup();
+            // Style is worth two redrafts, not silence.
+            let d = self.draft(history, &n, duty, attempt < 2, !careful, on)?;
+            let reply = d.text();
             let whole = voice::whole_faults(&reply, duty);
             if whole.is_empty() || (!careful && !reply.is_empty()) {
                 if careful {
@@ -443,13 +429,10 @@ impl Mind {
                 return Ok(reply);
             }
             self.redrafts += 1;
-            if std::env::var_os("AMADEUS_DEBUG").is_some() {
-                eprintln!("redraft {attempt}: {bad:?} {whole:?} | kept: {reply} | rejected: {rejected:?}");
-            }
             if !reply.is_empty() && best.as_ref().is_none_or(|b| whole.len() < b.0) {
                 best = Some((whole.len(), reply));
             }
-            avoid = whole.into_iter().filter(|w| w != "say something").chain(bad).take(4).collect();
+            avoid = whole.into_iter().filter(|w| w != "say something").chain(d.bad).take(4).collect();
         }
         // Four drafts failed. Say the true thing simply.
         self.fallbacks += 1;
@@ -513,7 +496,7 @@ fn window_start(last: i64) -> i64 {
 
 fn about_time(text: &str) -> bool {
     let re = regex::Regex::new(
-        r"(?i)\b(time|date|day|today|tonight|tomorrow|yesterday|morning|evening|night|late|early|week\w*|month|year|hours?|o'clock)\b",
+        r"(?i)\b(what|which)('s| is)? (the )?(time|day|date|month|year)\b|\btoday'?s date\b|\bhow (long|many (days|weeks|months|hours))( is it)? (until|till|since|ago|to go|left)\b|\bis it (late|early|morning|night)\b",
     );
     re.unwrap().is_match(text)
 }

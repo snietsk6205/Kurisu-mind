@@ -23,6 +23,10 @@ pub struct ModelConfig {
     pub name: String,
     pub url: String,
     pub context: u32,
+    /// Replies she tries out before sending the best. 1 is fastest.
+    pub drafts: usize,
+    /// Extra options for the llama-server that Amadeus starts.
+    pub args: Vec<String>,
 }
 
 impl Default for Config {
@@ -33,7 +37,14 @@ impl Default for Config {
 
 impl Default for ModelConfig {
     fn default() -> Self {
-        Self { backend: "ollama".into(), name: "hf.co/google/gemma-4-26B-A4B-it-qat-q4_0-gguf".into(), url: String::new(), context: 12288 }
+        Self {
+            backend: "llamacpp".into(),
+            name: "mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF/Gemma-4-26B-A4B-StyleTune-V2.i1-IQ4_XS.gguf".into(),
+            url: String::new(),
+            context: 16384,
+            drafts: 3,
+            args: vec![],
+        }
     }
 }
 
@@ -55,6 +66,10 @@ fn home(var: &str, fallback: &str) -> PathBuf {
     base.join("amadeus")
 }
 
+pub fn data() -> PathBuf {
+    home("XDG_DATA_HOME", ".local/share")
+}
+
 pub fn path() -> PathBuf {
     home("XDG_CONFIG_HOME", ".config").join("config.toml")
 }
@@ -69,7 +84,7 @@ impl Config {
     }
 
     pub fn db(&self) -> PathBuf {
-        self.memory.clone().unwrap_or_else(|| home("XDG_DATA_HOME", ".local/share").join("memory.db"))
+        self.memory.clone().unwrap_or_else(|| data().join("memory.db"))
     }
 }
 
@@ -81,7 +96,10 @@ mod tests {
     fn the_shipped_template_is_valid_and_matches_the_defaults() {
         let c: Config = toml::from_str(TEMPLATE).unwrap();
         let d = Config::default();
-        assert_eq!((c.model.backend, c.model.name, c.model.context), (d.model.backend, d.model.name, d.model.context));
+        assert_eq!(
+            (c.model.backend, c.model.name, c.model.context, c.model.drafts),
+            (d.model.backend, d.model.name, d.model.context, d.model.drafts)
+        );
         assert!(toml::from_str::<Config>("[model]\nnmae = 'x'").is_err(), "typos are reported");
     }
 }
