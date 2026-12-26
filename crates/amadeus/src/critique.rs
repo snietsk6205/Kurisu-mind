@@ -114,6 +114,38 @@ fn rounding(s: &str) -> f64 {
     0.5000001 * 10f64.powi(-(places as i32)) * if n.ends_with('%') { 0.01 } else { 1.0 }
 }
 
+/// The sums anyone can see without a model: "14 of 40, which is 35%", "(12 + 15) / 3 = 9" and
+/// chains like "(a + b)^2 = a^2 + 2ab". A single equation with letters may be one to solve, so
+/// those are left to the reader.
+fn plain_sums(text: &str) -> Vec<(String, String, String)> {
+    static SHARE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(\d+) (?:out )?of (?:the |all )?(\d+)\b[^.\d]{0,90}?(?:which (?:is|was|makes)|that's|that is|equals|i\.e\.|\(|,|=)\s*(\d+(?:\.\d+)?) ?(?:%|percent|per cent)").unwrap()
+    });
+    // Numbers, single letters and signs, and nothing that could be a word.
+    const F: &str = r"(?:[-+*/^().\s]|\d+(?:\.\d+)?%?|\b[A-Za-z]\b)+";
+    static CHAIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("{F}(?:={F})+")).unwrap());
+    let mut out: Vec<_> =
+        SHARE.captures_iter(text).map(|c| (c[0].to_string(), format!("{}/{}", &c[1], &c[2]), format!("{}%", &c[3]))).collect();
+    let letters = |s: &str| {
+        let mut l: Vec<char> = s.chars().filter(|c| c.is_alphabetic()).collect();
+        l.sort_unstable();
+        l.dedup();
+        l
+    };
+    for m in CHAIN.find_iter(text) {
+        let quote = m.as_str().trim().trim_end_matches('.').trim();
+        let sides: Vec<&str> = quote.split('=').map(|s| s.trim().trim_end_matches('.').trim()).collect();
+        for w in sides.windows(2) {
+            let (l, r) = (letters(w[0]), letters(w[1]));
+            let signs = |s: &str| s.contains(['+', '-', '*', '/', '^']);
+            if l == r && (l.is_empty() || sides.len() > 2) && (signs(w[0]) || signs(w[1])) {
+                out.push((quote.to_string(), w[0].to_string(), w[1].to_string()));
+            }
+        }
+    }
+    out
+}
+
 fn squash(s: &str) -> String {
     s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
@@ -161,23 +193,34 @@ pub fn examine(model: &dyn Model, text: &str, tell: &mut dyn FnMut(&str)) -> Res
         let v = ask_json(model, &Ask { messages, temperature: 0.1, max_tokens: 1500, schema: Some(schema), lane: Lane::Other })?;
         let s = |v: &serde_json::Value, k: &str| v[k].as_str().unwrap_or("").trim().to_string();
         let real = |q: &str| squash(q).len() > 3 && all.contains(&squash(q));
+        for (q, l, r) in plain_sums(part) {
+            if let Some(Some(case)) = test(&l, &r) {
+                out.push(Finding { quote: q, problem: format!("{l} isn't {r}"), verdict: Verdict::Broken(case) });
+            }
+        }
         for x in v["steps"].as_array().into_iter().flatten() {
             let (q, l, r) = (s(x, "quote"), s(x, "left"), s(x, "right"));
             if real(&q)
                 && let Some(Some(case)) = test(&l, &r)
-                && !out.iter().any(|f| f.quote == q)
+                && !out.iter().any(|f| overlap(&f.quote, &q))
             {
                 out.push(Finding { quote: q, problem: format!("{l} isn't {r}"), verdict: Verdict::Broken(case) });
             }
         }
         for x in v["objections"].as_array().into_iter().flatten() {
             let (q, p) = (s(x, "quote"), s(x, "problem"));
-            if real(&q) && !p.is_empty() && !out.iter().any(|f| f.quote == q) && holds(model, part, &q, &p)? {
+            if real(&q) && !p.is_empty() && !out.iter().any(|f| overlap(&f.quote, &q)) && holds(model, part, &q, &p)? {
                 out.push(Finding { quote: q, problem: p, verdict: Verdict::Doubtful });
             }
         }
     }
     Ok(out)
+}
+
+/// Two quotes about the same place.
+fn overlap(a: &str, b: &str) -> bool {
+    let (a, b) = (squash(a), squash(b));
+    a.contains(&b) || b.contains(&a)
 }
 
 /// The author answers back. Only an objection that survives is kept.
@@ -240,6 +283,25 @@ mod tests {
         assert!(matches!(test("17*23", "381"), Some(Some(c)) if c.contains("391")));
         assert!(matches!(test("2/3", "0.68"), Some(Some(_))));
         assert_eq!(test("the mean", "large?"), None);
+    }
+
+    #[test]
+    fn plain_sums_are_found_without_a_model() {
+        let wrong = |t: &str| {
+            plain_sums(t).into_iter().filter(|(_, l, r)| matches!(test(l, r), Some(Some(_)))).map(|(q, ..)| q).collect::<Vec<_>>()
+        };
+        assert_eq!(wrong("Here 9 of 36 remembered it, which is 30% of them."), ["9 of 36 remembered it, which is 30%"]);
+        assert_eq!(wrong("so s^2 = (a + b)^2 = a^2 + b^2."), ["s^2 = (a + b)^2 = a^2 + b^2"]);
+        assert_eq!(wrong("It gives (12 + 15 + 18) / 3 = 16 words."), ["(12 + 15 + 18) / 3 = 16"]);
+        for fine in [
+            "14 of 40 volunteers remembered it, which is 35% of them",
+            "Let s = a + b. Solve x^2 = 2 * x for x.",
+            "Averaging gives (12 + 15 + 18) / 3 = 15 words per list",
+            "2/3 = 0.67, and 10 of 40 improved by 30%",
+            "f = 3",
+        ] {
+            assert_eq!(wrong(fine), Vec::<String>::new(), "{fine}");
+        }
     }
 
     #[test]

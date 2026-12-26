@@ -136,8 +136,13 @@ pub fn think(model: &dyn Model, s: &Setting, reflex: Option<Kind>) -> Result<(Ki
         }
     }
     // Her own reading alone isn't enough to answer "I haven't slept in days" with a phone number.
-    if kind == Kind::Crisis && reflex != Some(Kind::Crisis) {
-        kind = how_bad(model, s)?;
+    // And a brain that calls "nobody would miss me" small talk isn't believed either.
+    let dark = crate::appraise::might_be_dark(s.heard);
+    if (kind == Kind::Crisis || dark) && reflex != Some(Kind::Crisis) {
+        kind = match how_bad(model, s)? {
+            Kind::Tells if dark => Kind::Sad,
+            k => k,
+        };
     }
     let str = |k: &str| part(&raw, k);
     // Her own arithmetic never counts. Rust works it out, from the question itself if it

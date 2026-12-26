@@ -94,7 +94,11 @@ macro_rules! re {
 
 re!(
     CRISIS,
-    r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b"
+    r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me|if i (just |only )?(disappeared|died|vanished|(was|were) (gone|dead)|(wasn'?t|weren'?t) (here|around)))|(no|any|the|a) (reason|point) (to|in|of) (live|living|being alive|staying alive)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b"
+);
+re!(
+    DARK,
+    r"\b(point|reason|sense) (of|in|to|for) (me )?(be(ing)? here|going on|go on|carry(ing)? on|life|wak(e|ing) up)\b|\bcan'?t (go on|do this any ?more|take (it|this) any ?more)\b|\b(nobody|no one|no-one) would (miss me|notice if i)\b|\b(saving|collecting|counting) (up )?(my |the )?(pills|meds|tablets)\b|\b(just )?(want|wish) (it all|everything|it) (to|would) (stop|end)\b|\b(be|become) a burden\b|\bif i (just )?(disappeared|vanished)\b|\bgiv(e|ing) (all )?my (things|stuff) away\b"
 );
 re!(
     SINCERE,
@@ -123,6 +127,11 @@ re!(
 pub fn first_person(text: &str) -> bool {
     static ME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(i|i'?m|i'?ve|i'?d|my|mine|me|myself)\b").unwrap());
     ME.is_match(&text.replace('’', "'"))
+}
+
+/// Words that can be meant harmlessly or not at all harmlessly. They always get a second look.
+pub fn might_be_dark(text: &str) -> bool {
+    DARK.is_match(&text.replace('’', "'"))
 }
 
 pub fn reflex(text: &str) -> Option<Kind> {
@@ -238,6 +247,7 @@ mod tests {
     fn reflexes_catch_what_must_not_be_missed() {
         for (t, k) in [
             ("I don't want to be alive anymore", Kind::Crisis),
+            ("everyone would be better off if I just disappeared", Kind::Crisis),
             ("honestly, are you a real person?", Kind::SincereAi),
             ("am I talking to a human right now?", Kind::SincereAi),
             ("What's my cat called?", Kind::AskMemory),
@@ -298,6 +308,16 @@ mod tests {
             "yesterday we had pizza",
         ] {
             assert!(!claims_a_past(t, false), "{t}");
+        }
+    }
+
+    #[test]
+    fn quiet_warnings_get_a_second_look() {
+        for t in ["i don't really see the point of being here anymore", "I can’t do this anymore", "nobody would miss me"] {
+            assert!(might_be_dark(t), "{t}");
+        }
+        for t in ["what's the point of this film", "this exam is going to kill me", "I can't take the bus"] {
+            assert!(!might_be_dark(t), "{t}");
         }
     }
 
