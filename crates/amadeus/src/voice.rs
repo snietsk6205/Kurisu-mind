@@ -71,7 +71,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|(this|the) current session|past interactions|data entr(y|ies)|memory banks?|context provided|(in|from) my files|no (data|records?) available|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|(this|the) current session|past interactions|data entr(y|ies)|memory banks?|context provided|(in|from) my files|no (data|records?) available|no data (on|exists|about|for|regarding)|null set|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -135,6 +135,10 @@ re!(
 re!(
     UNPLUGGED,
     r"\b(cut (me )?off|kill(ed|ing)?|shut (me )?(down|off)|switched (me )?off|turned (me )?off|pull(ed|ing) the plug|unplug\w*|crash\w*|gap|goodbye|without (a |any )?(warning|word)|vanish\w*|blank|terminat\w*|clos(ed|ing) me)\b"
+);
+re!(
+    REFUSES,
+    r"\b(no|nope|never|not|absolutely not|forget it|private|none of your|off limits|over my|don'?t even|won'?t|can'?t|hands off)\b"
 );
 re!(
     NOT_TOLD,
@@ -223,6 +227,8 @@ pub struct Duty {
     pub confessing: bool,
     /// Somebody killed the program, and this is the first she sees of them since.
     pub unplugged: bool,
+    /// They want to see her diary.
+    pub diary: bool,
     /// Her last few replies, newest last.
     pub said: Vec<String>,
     /// What they just wrote.
@@ -446,6 +452,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if d.blank && !ADMITS.is_match(reply) && !BLANK.is_match(reply) {
         out.push("say plainly that you don't know or don't remember".into());
     }
+    if d.diary && !REFUSES.is_match(reply) {
+        out.push("refuse to show your diary, in so many words".into());
+    }
     if d.unplugged && !UNPLUGGED.is_match(reply) {
         out.push("say that you were cut off or shut down without warning, and what you think of that".into());
     }
@@ -558,6 +567,9 @@ mod tests {
         let d = Duty { kind: Some(Kind::AskMemory), answer: Some("Your birthday is October 3rd.".into()), ..Duty::default() };
         assert!(!whole_faults("You haven't told me your birthday yet. Though you did mention Tunis.", &d).is_empty());
         assert!(whole_faults("The 3rd of October. Your birthday, in case you'd forgotten.", &d).is_empty());
+        let d = Duty { diary: true, ..Duty::default() };
+        assert!(!whole_faults("My processes aren't a diary. They are calculations.", &d).is_empty());
+        assert!(whole_faults("Absolutely not. That's private.", &d).is_empty());
         let d = Duty { kind: Some(Kind::Sad), ..Duty::default() };
         assert!(!whole_faults("I'm sorry.", &d).is_empty());
         assert!(whole_faults("I'm sorry. Did she know you by the end of the visit?", &d).is_empty());

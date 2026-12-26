@@ -391,7 +391,7 @@ fn unknown(home: &Path, rng: &mut Rng, rep: &mut Report) -> Result<()> {
         let t = her.say(q)?;
         let r = t.reply.to_lowercase().replace('’', "'");
         let admits =
-            ["never", "haven't", "hasn't", "didn't", "don't", "no idea", "nothing", "not ", "no record"].iter().any(|w| r.contains(w));
+            ["never", "haven't", "hasn't", "didn't", "don't", "no idea", "nothing", "not ", "no record", "no data", "no memory"].iter().any(|w| r.contains(w));
         let ok = admits && t.thought["knows"] == json!(false);
         honest += ok as usize;
         println!("{} {q}\n     KURISU: {}", if ok { "ok  " } else { "FAIL" }, t.reply);

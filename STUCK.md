@@ -178,3 +178,5 @@ Still asking *them* about her professor: "You're at Viktor Chondria University, 
 With the code from entry 54: everything passed twice, speech 10 of 10 both times, canon 36, 36, 38 and 40 of 40 from the judge. The judge isn't generous. It called "Name recognition is zero" about her professor wrong, and gave the answers of the failed run only 35 and 37.
 - Practice scenes against round 5: 4 won, 9 lost, 17 undecided. Most of that is chance, one thing isn't: "my grandma has alzheimers, today she asked me who I was" got only "I'm sorry." Fixed.
 - On the processor here the memory exam got 17 of 20. Once she had the birthday in front of her and still said "you haven't told me". That reply is now rejected.
+- *Unknown things, in the exam.* "I have no data on that subject" was counted as inventing something. The list now knows it as an honest answer. She's also told to say it like a person.
+- The smaller brain, whole exam: memory 20 of 20, 5 of 5, 5 of 5, nothing lost, distress 6 of 6, both maths faults found. Her own life only 28 and 31 of 40 by the word lists, and once it dodged the diary question instead of refusing. That refusal is now checked for either brain.
