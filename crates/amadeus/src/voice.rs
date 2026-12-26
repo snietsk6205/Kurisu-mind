@@ -133,6 +133,10 @@ re!(
     r"\btest(ing)? (me|if|whether|to see|my)\b|\b(a|this|another|some) (test|trap|bait)\b|\b(bait|probing|hallucinat\w*|loaded question|conversation history|previous questions?|session|core memory)\b|\b(memory|data) (fragments?|logs?|dump)\b|\bmy (notes|files|logs)\b"
 );
 re!(
+    UNPLUGGED,
+    r"\b(cut (me )?off|kill(ed|ing)?|shut (me )?(down|off)|switched (me )?off|turned (me )?off|pull(ed|ing) the plug|unplug\w*|crash\w*|gap|goodbye|without (a |any )?(warning|word)|vanish\w*|blank|terminat\w*|clos(ed|ing) me)\b"
+);
+re!(
     DENIES,
     r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any|a|who|anyone|of any)\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b"
 );
@@ -213,6 +217,8 @@ pub struct Duty {
     pub own_word: String,
     /// They asked about the forum, so she's allowed to give herself away.
     pub confessing: bool,
+    /// Somebody killed the program, and this is the first she sees of them since.
+    pub unplugged: bool,
     /// Her last few replies, newest last.
     pub said: Vec<String>,
     /// What they just wrote.
@@ -435,6 +441,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     }
     if d.blank && !ADMITS.is_match(reply) && !BLANK.is_match(reply) {
         out.push("say plainly that you don't know or don't remember".into());
+    }
+    if d.unplugged && !UNPLUGGED.is_match(reply) {
+        out.push("say that you were cut off or shut down without warning, and what you think of that".into());
     }
     if d.known && denies(reply) {
         out.push("you do know who and what that is. Don't deny it".into());

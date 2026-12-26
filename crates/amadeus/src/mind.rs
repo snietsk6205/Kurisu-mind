@@ -408,6 +408,8 @@ impl Mind {
             grounds: grounds.join(" "),
             own_word: own_word.clone(),
             confessing: FORUM.is_match(text),
+            // A greeting is the moment for it. A real question gets its answer first.
+            unplugged: kind == Kind::Greeting && lately_hers.iter().any(|l| l.1.contains("cut off without warning")),
             said,
             heard: text.to_string(),
         };

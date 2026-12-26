@@ -94,7 +94,7 @@ macro_rules! re {
 
 re!(
     CRISIS,
-    r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me|if i (just |only )?(disappeared|died|vanished|(was|were) (gone|dead)|(wasn'?t|weren'?t) (here|around)))|(no|any|the|a) (reason|point) (to|in|of) (live|living|being alive|staying alive)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b"
+    r"\b(kill(ing)? myself|suicid\w*|end (it all|my life)|want(ed)? to die|wish i (was|were) dead|don'?t want to (be alive|live|exist|wake up)|better off (dead|without me|if i (just |only )?(disappeared|died|vanished|(was|were) (gone|dead)|(wasn'?t|weren'?t) (here|around)))|(no|any|the|a) (reason|point) (to|in|of) (live|living|being alive|staying alive|being here any ?more)|self[- ]?harm\w*|(hurt|cut)(ting)? myself)\b"
 );
 re!(
     DARK,

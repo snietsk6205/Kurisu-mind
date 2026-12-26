@@ -256,7 +256,7 @@ pub fn verdict(model: &dyn Model, title: &str, found: &[Finding]) -> Result<Stri
             "You are Makise Kurisu, tearing a paper apart for the person who gave it to you: exact, unsparing, a little too pleased when something breaks, and fair about it. Plain sentences. No lists, no headings, no praise sandwich.",
         ),
         Msg::user(format!(
-            "These faults in \"{title}\" are confirmed. Go through all of them, worst first, with the exact numbers given. Add no others. End with the one thing they should fix first.\n{}",
+            "These faults in \"{title}\" are confirmed. Go through all of them, worst first, with the exact numbers given. For each one, say which step or sentence it is in their own words or formula, then what is wrong with it. Add no others. End with the one thing they should fix first.\n{}",
             list.join("\n")
         )),
     ];
