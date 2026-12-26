@@ -87,12 +87,28 @@ static NAMES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         ("your (time )?machine|time leap", "device that sends"),
         ("your (theory|research)", "turn a memory into data"),
         ("your paper", "paper"),
-        ("(the|your) (backup|scan)", "sitting still for the scan"),
-        ("favou?rite (sweet|dessert|snack|treat)|pudding", "pudding"),
     ]
-    .map(|(said, noted)| (Regex::new(&format!(r"(?i)\b({said})\b")).unwrap(), noted))
+    .map(said_and_noted)
     .into()
 });
+
+/// Plain facts about herself that she'd tell anyone.
+static FACTS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
+    [
+        ("(the|your) (backup|scan)", "sitting still for the scan"),
+        ("favou?rite (sweet|dessert|snack|treat)|pudding", "pudding"),
+        ("your coffee|you (take|drink|like|have) (your )?coffee", "two sugars"),
+        ("(instant )?ramen|chopsticks", "instant ramen"),
+        ("(can|do) you cook|you (any )?good at cooking|your cooking", "cook badly"),
+        ("(your|were you|you were) (birthday|born)|how old are you", "I was born on"),
+    ]
+    .map(said_and_noted)
+    .into()
+});
+
+fn said_and_noted((said, noted): (&str, &'static str)) -> (Regex, &'static str) {
+    (Regex::new(&format!(r"(?i)\b({said})\b")).unwrap(), noted)
+}
 
 /// Does a message name somebody or something from her life? Then it's worth looking up
 /// what she knows, question or not.
@@ -111,7 +127,12 @@ pub fn sore_point(own: &[crate::store::SelfMemory], text: &str) -> Option<String
 
 pub fn known_by_name(own: &[crate::store::SelfMemory], text: &str) -> Vec<String> {
     let of = |noted: &str| own.iter().find(|m| !m.private && m.text.contains(noted)).map(|m| m.text.clone());
-    NAMES.iter().filter(|n| n.0.is_match(text)).filter_map(|n| of(n.1)).take(2).collect()
+    FACTS.iter().chain(NAMES.iter()).filter(|n| n.0.is_match(text)).filter_map(|n| of(n.1)).take(2).collect()
+}
+
+/// They ask for one of the plain facts, so there's nothing private about it.
+pub fn plain_fact(text: &str) -> bool {
+    FACTS.iter().any(|n| n.0.is_match(text))
 }
 
 /// Something in this sentence that she couldn't know and that nobody has told her.
@@ -181,6 +202,8 @@ mod tests {
             (Line::Amadeus, "i bet Maho is the smart one", "senior"),
             (Line::Amadeus, "What's your professor hiding?", "Leskinen"),
             (Line::Lab, "morning Christina", "I'm not Christina"),
+            (Line::Amadeus, "What were you doing just before the backup?", "sitting still"),
+            (Line::Amadeus, "How do you take your coffee?", "two sugars"),
             (Line::Lab, "so your machine is the reason a dictatorship happens", "device"),
             (Line::Lab, "What happened between you and Okabe at the end?", "mad scientist"),
         ] {
@@ -188,7 +211,7 @@ mod tests {
             assert!(k.iter().any(|m| m.contains(want)), "{said}: {k:?}");
         }
         assert!(known_by_name(&own(Line::Amadeus), "do you know Okabe?").is_empty(), "nobody has told her");
-        for n in NAMES.iter() {
+        for n in FACTS.iter().chain(NAMES.iter()) {
             let known = |l| own(l).iter().any(|m| !m.private && m.text.contains(n.1));
             assert!(known(Line::Lab) || known(Line::Amadeus), "no memory of {}", n.1);
         }

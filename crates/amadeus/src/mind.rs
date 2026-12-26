@@ -295,10 +295,10 @@ impl Mind {
                 kind = Kind::AskHer;
             }
             match found {
-                Own::Yes(i, _) if mine[i].1 => {
+                Own::Yes(i, _) if mine[i].1 && !(persona::plain_fact(text) && !people.is_empty()) => {
                     own_word = format!("This is private: {} Hint at most, or refuse to talk about it.", mine[i].0);
                 }
-                Own::Yes(i, a) => {
+                Own::Yes(i, a) if !mine[i].1 => {
                     own_word = format!("Your own memory of this: {} That's all of it, so don't add anything that happened.", mine[i].0);
                     t.answer = Some(a);
                 }
@@ -309,7 +309,7 @@ impl Mind {
                     own_word =
                         "You have no memory of what they're asking. Say you don't know or don't remember. Don't invent anything about your life.".into();
                 }
-                Own::Near(_) | Own::Other | Own::Blank => {}
+                Own::Yes(..) | Own::Near(_) | Own::Other | Own::Blank => {}
             }
             // With nothing to go on she filled the gap: a lecture hall for her father, a plot for
             // her laptop.

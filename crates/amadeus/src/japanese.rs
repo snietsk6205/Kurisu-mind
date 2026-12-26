@@ -52,7 +52,7 @@ pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
 }
 
 const GUIDE: &str = "\
-You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Prefer common words that are easy to catch by ear. Keep every fact, number and name, and add nothing. Write numbers with digits, units in katakana, and foreign names in katakana. No Latin letters. Only the Japanese line.";
+You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Prefer common words that are easy to catch by ear. Keep every fact, number and name, leave no sentence out and add nothing. An order stays an order, a question stays a question, and a jab stays a jab. Write numbers with digits, units in katakana, and foreign names in katakana. No Latin letters. Only the Japanese line.";
 
 /// Written for this project.
 const SAMPLES: [(Manner, &str, &str); 9] = [
