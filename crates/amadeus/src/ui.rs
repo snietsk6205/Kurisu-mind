@@ -342,7 +342,10 @@ impl App {
                 "F2  talk to her out loud, also while she's talking\nEsc  stop her voice\nTab  watch her think\n/read paper.pdf  let her take a paper or a proof apart\n/notebook  what she's been working on\n/facts  what she knows about you\n/voice off  no sound (/voice on)\n/sleep  sort today into long-term memory\n/name Sam  what she should call you\n/quit  leave (she remembers)\n\nPage Up and Page Down scroll. Up arrow brings back what you typed.",
             ),
             _ => {
-                self.hush(tx);
+                // They read faster than she talks. That's no interruption, so only Esc and the microphone are.
+                if let Some(m) = &self.mouth {
+                    m.hush();
+                }
                 self.flush();
                 self.log.push((Who::You, text.clone()));
                 self.stage = Some("reading".into());

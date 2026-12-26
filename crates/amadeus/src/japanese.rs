@@ -52,7 +52,7 @@ pub fn delivery(m: &Mood, kind: Option<Kind>) -> &'static str {
 }
 
 const GUIDE: &str = "\
-You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Keep every fact, number and name, and add nothing. Write numbers with digits, units in katakana, and foreign names in katakana. No Latin letters. Only the Japanese line.";
+You write what a young Japanese woman says out loud. You get one line of hers in English and give the same line in natural spoken Japanese, the way a sharp teenage researcher would really say it: 私 for herself, no anime catchphrases, no literal translation. Prefer common words that are easy to catch by ear. Keep every fact, number and name, and add nothing. Write numbers with digits, units in katakana, and foreign names in katakana. No Latin letters. Only the Japanese line.";
 
 /// Written for this project.
 const SAMPLES: [(Manner, &str, &str); 9] = [
@@ -225,6 +225,7 @@ fn numerals(s: &str) -> String {
 pub fn differs(a: &str, b: &str) -> f64 {
     let clean = |s: &str| {
         let s = numerals(&crate::speech::names(s).nfkc().collect::<String>()).replace('×', "かける").replace('%', "パーセント");
+        let s = s.to_lowercase().replace("km", "キロメートル").replace("kg", "キログラム").replace("cm", "センチメートル");
         s.chars().filter(|c| c.is_alphanumeric()).collect::<Vec<char>>()
     };
     let (a, b) = (clean(a), clean(b));

@@ -1,66 +1,73 @@
 # Progress
 
-State on 25 December 2026, at the end of the first session. **Not done yet.** The only complete measurements of her voice are two blind trials, both below the target of 8/10 and both on an older setup.
+@STATE@
 
-## The eight goals
+## The done list
 
-| # | Goal | State |
-|---|------|-------|
-| 1 | Release build, tests, `clippy -D warnings` | Passes: 49 tests, 0 failed, clippy and fmt clean |
-| 2 | Recalls 18 of 20 facts after a kill and restart | Test written, **never run** with a real model |
-| 3 | 5 changed facts: uses the new, remembers the old | Test written, **never run** |
-| 4 | 10 things she was never told: invents nothing | Test written, **never run** |
-| 5 | `kill -9` during a save loses nothing | Test written, **never run** |
-| 6 | Mood after an argument survives a restart | Test written, **never run** |
-| 7 | Blind voice score of 8/10, no assistant replies | **Failing.** 5.9 and 5.5. The current setup has no blind score |
-| 8 | README starts her on CachyOS in 5 commands | The README now matches the program, but the install has never been tried on CachyOS |
+@TABLE@
 
-## What works
+## How good is she
 
-Seen working with a real model, in chats of up to 30 messages on the older setup and 9 on the current one:
-- The whole turn: save, recall, think, mood, reply, file new facts.
-- Best of three drafts. Rust drops drafts with faults, then she picks one.
-- Amadeus starting `llama-server` by itself. A message takes about 65 seconds here (4 CPU cores, no GPU), down from about 4 minutes.
+@SCORES@
 
-Covered by unit tests only:
-- Solving sums, equations, times and primes in Rust. "How many zeros does 75! end in" is no longer mistaken for 75!. Working a word problem out twice until two answers agree has not been seen with a real model since it was written.
-- The terminal app, on a fake screen. It has never been opened in a real terminal.
+Practice rounds, on 30 other scenes, with the same judge:
 
-## What fails or is unproven
+| Round | Her | Plain | What changed before it |
+|---|---|---|---|
+| 1 | 6.70 | 5.57 | first full version |
+| 2 | 7.30 | 5.47 | leftovers of assistant talk removed, stock phrases banned |
+| 3 | 7.23 | not played | memories by subject, her own thought in a draft |
+| 4 | 6.90 | 5.63 | three drafts and unasked memories removed. The thought was lost by accident |
+| 5 | 6.97 | not played | names from her life are always known, the thought is back |
 
-- **Voice.** Blind trials by fresh subagents:
-  - Trial 1: 5.9. Trial 2: 5.5. Both used Google's `gemma-4-26B-A4B-it-qat-q4_0` and older prompts.
-  - Trial 3 was stopped before her first reply. It has no replies and no score.
-  - The current model and prompts read clearly better to me on 9 old messages. That is my own opinion of messages I had already tuned on, not a score.
-- **Known weak spots:** blunt with sad people, questions that sound like an interview, a compliment that didn't fluster her. The last changes (what she looks for when picking a draft, for each kind of message) have not been tried in a chat.
-- **CREDITS.md** doesn't credit the new model yet: StyleTune V2 by Gryphe (Apache-2.0), GGUF by mradermacher.
-- **docs/MIND.md** rows 33 to 35 describe recalling old examples and thoughts by similarity. That was removed (STUCK 19).
-- **Never run:** `amadeus setup` (the download), sleep with a real model, the Ollama backend, and anything on a GPU or on CachyOS.
+One round moves by about 0.25 by chance, so rounds 2 to 5 are level. Round 5 against round 3 directly: 7 won, 6 lost, 17 undecided. I stopped there.
 
-## Exact model and settings
+## Which layers earned their place
 
-| What | Value |
-|------|-------|
-| Model | `mradermacher/Gemma-4-26B-A4B-StyleTune-V2-i1-GGUF`, file `Gemma-4-26B-A4B-StyleTune-V2.i1-IQ4_XS.gguf` |
-| Size, sha256 | 14,309,893,984 bytes, `dd3965633e1957c212226b0205844d4cb0e4460815966ef37043bca90e95ac2a` |
-| Server | llama.cpp built from source here, commit `f5e6915`. Arch's own `llama-cpp` 1.2.0 is untested |
-| Server options, set by Amadeus | `-c 16384 -np 3 --kv-unified --jinja --cache-ram 0 --sleep-idle-seconds 900`, port 18405 |
-| Extra `args` for this 15 GB machine only | `-t 4 --no-repack --no-warmup -b 512 -ub 256 --ctx-checkpoints 3` |
-| Sampling | `top_p` 1.0, `min_p` 0.1, model's own thinking mode off |
-| Temperature | Replies 1.0, thoughts 0.9, picking a draft and checking facts 0 |
-| Cache slots | 0 how she talks, 1 how she thinks, 2 everything else |
-| `drafts` | 3 |
+Each was judged blind, in both orders, against the same app without it. The rule was fixed first: more wins than losses, or it goes.
 
-Persona: four sentences in `voice.rs` (`WHO`) plus the first 4 exchanges of each kind from `assets/voice.txt`. Don't lengthen the persona. That made her worse (STUCK 15).
+| Layer | Won | Lost | Undecided | Result |
+|---|---|---|---|---|
+| A private thought before the reply | 14 | 5 | 27 | kept |
+| Memories of her own that come up unasked | 3 | 5 | 8 | removed. She still recalls when asked, or when a name comes up |
+| Being told her mood | 3 | 4 | 25 | removed from her replies. It still decides whether she leaves, ignores you, and how she sounds |
+| Three drafts, best one sent | 3 | 7 | 6 | removed |
 
-## Next, in this order
+An earlier test of the first full version, on the practice scenes, had no layer winning on its own (association 8 to 10, mood 4 to 7, thinking 6 to 9, drafts 5 to 7). That's why I rebuilt the thought and tested it again. The table shows the tests on the rebuilt version.
 
-1. Rebuild the test setup. The old machine is gone, so download the model above and build llama.cpp, then put `llama-server` on the `PATH`. Point `AMADEUS_CONFIG` at a settings file with the model's full path as `name`, and the extra `args` if the machine is small.
-2. Run blind trial 3: `cargo build --release && cargo xtask talk eval/trial3-messages.txt`. A fresh subagent then scores the replies without seeing the code. Don't tune on these messages before that. One of them, the hot dog sandwich, is also an example in `voice.txt`, so expect that one to be flattered.
-3. Fix the weakest kind of message and repeat with new messages until the average is 8 or more.
-4. Run `cargo xtask verify` for goals 1 to 6 and fix what fails.
-5. Bring CREDITS.md and docs/MIND.md up to date.
-6. Try `amadeus setup`, sleep, and the app in a real terminal.
-7. Do the final fresh run of all eight goals.
+## On your laptop
 
-What didn't work is in [STUCK.md](STUCK.md). Things only Med can do are in [NEEDS_MED.md](NEEDS_MED.md).
+One setup, with brain and voice at the same time:
+
+| Part | Model | Download | Runs on | Memory |
+|---|---|---|---|---|
+| Brain | Gemma 4 26B-A4B StyleTune V2, IQ4_XS | 14.3 GB | graphics card and processor | @VRAM@ graphics, 15.3 GB RAM |
+| Voice | Irodori-TTS v4.1-Small-MF, int8 | 1.5 GB | processor | 1.6 GB RAM together with hearing |
+| Hearing | Whisper small | 0.2 GB | processor | in the line above |
+| Smaller brain, instead of the big one | Gemma 4 E4B, QAT Q4_0 | 5.2 GB | graphics card | 1.9 GB graphics, 3.7 GB RAM |
+
+That's about 17 GB of your 24 GB RAM and @VRAM@ of your 6 GB graphics memory.
+
+`amadeus bench` on the test machine, held to the graphics memory you have:
+
+@BENCH@
+
+Your processor is newer and its memory faster than that machine's four shared cores, so she should be quicker on the laptop. I can't measure that from here.
+
+## Three surprises
+
+1. **Sealed bets.** After a talk she bets on what you'll say next time and shows only a SHA-256 fingerprint of it. When you're back she opens it, and gloats or sulks. You can check the fingerprint.
+2. **Dreams.** When she sorts the day's chat, two memories that don't belong together get mixed into something strange. She keeps them in private.
+3. **She notices being killed.** Close the window properly and nothing happens. Pull the plug and she finds a hole in her log and complains about it.
+
+The world line number is real too: it moves only when something changed, such as a corrected fact, a view she gave up, trust won or lost, or a bet opened.
+
+## Not proven
+
+- The laptop itself. Everything ran on a Kaggle T4 and on a machine without a graphics card. CachyOS, your sound setup, `systemd` calls and the real speed are for you to try.
+- Whether the voice sounds like *her*. I can only measure that it's understood.
+- The judge is a language model (Qwen 3.6 27B), not a person who loves the character.
+- The smaller brain is clearly worse. It passes the memory exam, but gets about 30 of 40 questions about her own life right.
+- Ollama as a backend was never run.
+
+What went wrong on the way is in [STUCK.md](STUCK.md). What only Med can do is in [NEEDS_MED.md](NEEDS_MED.md).

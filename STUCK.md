@@ -140,3 +140,12 @@ Result: 14 won, 5 lost, 27 undecided. The thought stays.
 
 ## 52. Five rounds, no more gain
 The practice scores were 6.70, 7.30, 7.23, 6.90 and 6.97. One round's average moves by about 0.25 by chance alone, so rounds two to five are the same score. The judge's complaint is always the same: some replies could come from any sarcastic character. Rules can remove what's wrong with a reply, but not add what's hers. The tuning stops here, and the final scenes are played once.
+
+## 53. The first final run: four failures
+Unseen scenes 7.13 against 5.40, but the run as a whole failed, so it doesn't count.
+- **She'd never heard of her own professor.** With no memory of the exact thing asked, she was only told "you have no memory of this", and denied the person too. She's now told what she does know.
+- **Bluffing.** Asked who stole the laptop's data, which she can't know, she said it was classified. When her memories don't have the answer, a reply that doesn't admit it is now written again.
+- **Four complaints about being interrupted, in a row.** Typing the next message while she was still speaking counted as cutting her off. It doesn't any more, only Esc and the microphone do, and she mentions it once in half an hour.
+- **She no longer deleted and rewrote.** That had been fed by the dropped drafts. Now, every third reply at most, she starts to type the thing she'd never say, from her real thought, and deletes it.
+- **Playing along.** To "those practice questions you made me do at 1am" she agreed that she had. A stranger's shared past is now questioned.
+- **Two spoken lines.** Whisper wrote "38万4400km" where she said キロメートル, now read as the same. In the other it misheard one verb in a stiff translation. The translator now prefers words that are easy to catch by ear.

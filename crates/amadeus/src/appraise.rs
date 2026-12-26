@@ -152,6 +152,21 @@ pub fn has_nickname(text: &str) -> bool {
     NICKNAME.is_match(text) && !ABOUT.is_match(text)
 }
 
+/// "Those practice questions you made me do at 1am": something the two of them are supposed to
+/// have done before. Without a time in it, that only counts in their very first message:
+/// later on, "you told me" is about this chat.
+pub fn claims_a_past(text: &str, first: bool) -> bool {
+    static YOU: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\byou (told|gave|showed|taught|helped|promised|sent|warned|recommended|explained|made)( \w+){0,2} (me|us)\b|\bremember when (we|you)\b").unwrap()
+    });
+    static WHEN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(last (time|night|week|month)|yesterday\w*|the other (day|night)|at \d+ ?(am|pm))\b").unwrap());
+    static US: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\byou (said|did|were|helped|explained)\b|\bthat \w+ (you|yesterday|last)").unwrap());
+    let when = WHEN.is_match(text) && (YOU.is_match(text) || US.is_match(text) && !text.contains('?'));
+    when || (first && YOU.is_match(text) && !text.contains("made me laugh") && !text.contains("made me smile"))
+}
+
 /// Is anything asked, with or without a question mark?
 pub fn asks(text: &str) -> bool {
     static ASKS: LazyLock<Regex> = LazyLock::new(|| {
@@ -254,6 +269,27 @@ mod tests {
         }
         for t in ["Kurisu, hi", "Makise-san", "christmas is soon"] {
             assert!(!has_nickname(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_shared_past_is_noticed() {
+        for t in [
+            "those practice questions you made me do at 1am saved me",
+            "that thing you said yesterday was brilliant",
+            "remember when we argued about ramen",
+        ] {
+            assert!(claims_a_past(t, true), "{t}");
+        }
+        for t in [
+            "you're wrong",
+            "my boss told me off yesterday",
+            "can you help me with this",
+            "you told me you hate forks",
+            "what did you do yesterday?",
+            "yesterday we had pizza",
+        ] {
+            assert!(!claims_a_past(t, false), "{t}");
         }
     }
 

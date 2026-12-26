@@ -277,8 +277,8 @@ pub enum Knowing {
 
 const OWN: &str = "\
 You look through Makise Kurisu's memories for her. You never guess. Someone has written to her. Fill in the JSON:
-asks_for: \"her_life\" if they ask for a fact about her, what she is, her work, or people, places and events in her life. \"other\" for opinions, tastes, feelings, small talk and questions about how the world works.
-memory: the number of the one memory that answers it, in any wording, or 0 if none does. \"They came to the farm because of the well\" answers who came after the farm, and also why.
+asks_for: \"her_life\" if they ask for a fact about her, what she is, her work, or people, places and events in her life. \"other\" for opinions, feelings, small talk and questions about how the world works.
+memory: the number of the one memory that answers it, in any wording, or 0 if none does. Look for one in both cases: \"I collect stamps\" answers what she does for fun. \"They came to the farm because of the well\" answers who came after the farm, and also why.
 answer: a few words with the answer, taken from that memory, or empty.";
 
 pub enum Own {
@@ -386,6 +386,18 @@ pub fn to_them(note: &str) -> String {
     let s = s.replace("The user's", "Your").replace("the user's", "your").replace(" their ", " your ");
     let mut c = s.chars();
     c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// "I'm glad they came back" as she would nearly type it.
+pub fn to_their_face(thought: &str) -> String {
+    static THEM: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(they're|they've|they'd|they'll|they|them|their|theirs|themselves)\b").unwrap());
+    let t = thought.replace('’', "'");
+    THEM.replace_all(&t, |c: &regex::Captures| {
+        c[0].to_lowercase().replace("they", "you").replace("themselves", "yourself").replace("their", "your").replace("them", "you")
+    })
+    .replace("you is ", "you are ")
+    .replace("you was ", "you were ")
 }
 
 /// One memory, as she'd note it to herself.

@@ -98,6 +98,8 @@ pub struct Mind {
     without: String,
     /// Things about this start or the last moment that she'll notice once.
     pub noticed: Vec<String>,
+    /// Replies since she last nearly said something she shouldn't.
+    since_slip: u32,
     /// Drafts thrown away, and replies that needed the fallback line.
     pub redrafts: u32,
     pub fallbacks: u32,
@@ -144,6 +146,7 @@ impl Mind {
             skew,
             without: std::env::var("AMADEUS_WITHOUT").unwrap_or_default(),
             noticed: vec![],
+            since_slip: 0,
             redrafts: 0,
             fallbacks: 0,
         };
@@ -259,6 +262,7 @@ impl Mind {
         // Names from outside her world line that nobody has explained to her yet.
         let earlier = grounds[..grounds.len().saturating_sub(1)].join(" ");
         let mut own_word = String::new();
+        let mut blank = false;
         let last = said.last().map(|r| format!("(Kurisu had just said: \"{r}\")\n")).unwrap_or_default();
         // The model reads "Who is Mayuri?" as a question about them. It isn't, unless they're in it.
         let in_it = !secret && appraise::first_person(text) && appraise::asks(text);
@@ -271,6 +275,7 @@ impl Mind {
         }
         if let Some(name) = persona::unheard(self.line, text, &earlier) {
             own_word = persona::blank_look(&name);
+            blank = text.contains('?');
         } else if !secret
             && !about_them
             && (text.contains('?') || persona::names_someone(text))
@@ -292,7 +297,8 @@ impl Mind {
                 }
                 Own::Near(i) if !mine[i].1 => own_word = format!("True of you: {}", mine[i].0),
                 // Not knowing only matters if they asked.
-                Own::Blank if text.contains('?') => {
+                Own::Blank if text.contains('?') && lately_hers.is_empty() => {
+                    blank = true;
                     own_word =
                         "You have no memory of what they're asking. Say you don't know or don't remember. Don't invent anything about your life.".into();
                 }
@@ -301,7 +307,14 @@ impl Mind {
             // Whatever they want to know about Maho, she knows who Maho is.
             if t.answer.is_none() && !own_word.contains("private") {
                 let people = persona::known_by_name(&own, text);
-                if !people.is_empty() && !people.iter().any(|p| own_word.contains(p)) {
+                if blank && !people.is_empty() {
+                    // Told only that she doesn't know, she denied ever hearing of her own professor.
+                    blank = false;
+                    own_word = format!(
+                        "You know this: {} That's all you remember of it. Don't deny it, and don't invent more facts. An opinion is fine.",
+                        people.join(" ")
+                    );
+                } else if !people.is_empty() && !people.iter().any(|p| own_word.contains(p)) {
                     own_word = format!("You know this: {} {own_word}", people.join(" ")).trim().to_string();
                 }
             }
@@ -331,6 +344,16 @@ impl Mind {
                     t.knows = Some(false);
                 }
                 Knowing::No => {}
+            }
+        }
+        // A past they claim to share. She doesn't take a stranger's word for it.
+        if own_word.is_empty()
+            && appraise::claims_a_past(text, self.store.recent(3)?.len() < 2)
+            && !memories.iter().any(|m| m.relevance > 0.45)
+        {
+            let new = self.store.recent(200)?.first().is_none_or(|m| now - m.at < CHAT_GAP);
+            if new {
+                own_word = "They talk about something you did together before today. You've never talked to them before today, so it wasn't you. Say so in passing, don't play along.".into();
             }
         }
         t.kind = kind.key();
@@ -366,6 +389,7 @@ impl Mind {
             nickname: appraise::has_nickname(text),
             sum: sum.clone(),
             unknown: t.knows == Some(false),
+            blank,
             answer: t.answer.clone(),
             grounds: grounds.join(" "),
             own_word: own_word.clone(),
@@ -541,7 +565,13 @@ impl Mind {
         let mut m = self.mood()?;
         m.irritation = (m.irritation + 0.08).min(1.0);
         self.store.save_mood(&m)?;
-        self.noticed.push("They interrupted you while you were still talking.".into());
+        // Once is worth a remark. Every time is nagging.
+        let now = self.now();
+        let last = self.store.meta("interrupted")?.and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);
+        if now - last > 1800 {
+            self.noticed.push("They interrupted you while you were still talking.".into());
+            self.store.set_meta("interrupted", &now.to_string())?;
+        }
         Ok(())
     }
 
@@ -720,10 +750,12 @@ impl Mind {
     fn speak(&mut self, history: &[Msg], notes: &str, t: &Thought, duty: &Duty, on: &mut dyn FnMut(Event)) -> Result<String> {
         let careful = duty.careful();
         // Now and then she starts typing the thing she'd never say, and deletes it.
-        let slip = &t.hold_back;
+        let slip = &think::to_their_face(&t.hold_back);
         let mild = !matches!(duty.kind, None | Some(Kind::Sad | Kind::Crisis | Kind::AskMemory | Kind::Maths | Kind::SincereAi));
-        if mild && slip.len().is_multiple_of(3) && voice::faults(slip, duty).is_empty() && !duty.careful() {
+        self.since_slip += 1;
+        if mild && self.since_slip > 2 && slip.split_whitespace().count() > 4 && voice::faults(slip, duty).is_empty() && !duty.careful() {
             on(Event::Draft(slip.clone()));
+            self.since_slip = 0;
         }
         let mut avoid: Vec<String> = Vec::new();
         let mut best: Option<(usize, String)> = None;
@@ -804,6 +836,9 @@ fn fallback(d: &Duty, best: Option<String>) -> String {
     }
     if d.unknown {
         return "You've never told me that, and I'm not going to make something up. So, tell me.".into();
+    }
+    if d.blank {
+        return "I don't know. That's not something I remember, and I'm not going to make it up.".into();
     }
     if let Some(a) = &d.answer {
         let mut c = a.trim_end_matches('.').chars();

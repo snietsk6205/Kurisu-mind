@@ -86,6 +86,8 @@ static NAMES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         ("your (time )?machine|time leap", "device that sends"),
         ("your (theory|research)", "turn a memory into data"),
         ("your paper", "paper"),
+        ("(the|your) (backup|scan)", "sitting still for the scan"),
+        ("favou?rite (sweet|dessert|snack|treat)|pudding", "pudding"),
     ]
     .map(|(said, noted)| (Regex::new(&format!(r"(?i)\b({said})\b")).unwrap(), noted))
     .into()

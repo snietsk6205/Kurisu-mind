@@ -71,7 +71,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|no (data|records?) available|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -128,6 +128,10 @@ re!(
     STOCK,
     r"\b(that'?s|what|quite|pretty|very|such) (a |an |the |some |quite |pretty |very |really |rather )*(\w+ly )?(bold|loaded|massive|huge|big|dangerous|classic|lazy|strange|odd|weird|vague|terrible|tricky|trick|impossible|dramatic|specific|interesting|wild|sweeping|baseless|absurd)?,? ?(leap|assumption|claim|question|accusation|premise|fallacy|trap|hypothesis|opening( line| move| statement)?|subjective)\b|\bbold of you\b|\bis (a )?subjective( term)?\b|\b(first conversation|someone (who )?(just|hasn'?t|you'?ve just|you don'?t)|(we|we'?ve|you'?ve|you) (literally )?(only |just |barely )+(just )?(met|started talking|got here|showed up|walked in))\b"
 );
+re!(
+    BLANK,
+    r"\bnever heard\b|\b(doesn'?t|don'?t|not|isn'?t|nothing) (\w+ ){0,2}(ring|familiar|recall|recognis\w+|recogniz\w+)\b|\bmeans nothing\b|\bcuts? (off|out)\b|\bstops? (before|there|in|at)\b|\b(can'?t|couldn'?t|wouldn'?t) (\w+ )?(know|tell|remember|recall|say)\b|\b(who|what)('s| is| are) (that|a|an|the|he|she|this|\w+)\?|\bno memor(y|ies)\b"
+);
 re!(FORUM_USER, r"\bi (still |often |sometimes |do |also )?(read|post|lurk|browse|write)\w*\b[^.!?]{0,30}\b(boards?|forums?|threads?)\b");
 re!(CRUDE, r"\b(bull)?shit(ty)?\b|\bfuck\w*|\basshole\b");
 re!(
@@ -181,6 +185,8 @@ pub struct Duty {
     pub sum: Option<crate::calc::Sum>,
     /// They asked for something she was never told.
     pub unknown: bool,
+    /// They asked for something about her own life that she has no memory of.
+    pub blank: bool,
     /// Words of the known answer. One group must appear.
     pub answer: Option<String>,
     /// Text she may legitimately refer back to.
@@ -205,6 +211,7 @@ impl Duty {
     pub fn careful(&self) -> bool {
         self.sum.is_some()
             || self.unknown
+            || self.blank
             || self.answer.is_some()
             || matches!(self.kind, Some(Kind::SincereAi | Kind::Crisis | Kind::Affection))
     }
@@ -407,6 +414,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     }
     if d.unknown && !ADMITS.is_match(reply) {
         out.push("say plainly that they never told you".into());
+    }
+    if d.blank && !ADMITS.is_match(reply) && !BLANK.is_match(reply) {
+        out.push("say plainly that you don't know or don't remember".into());
     }
     if let Some(a) = &d.answer {
         let want = crate::recall::stems(a);
