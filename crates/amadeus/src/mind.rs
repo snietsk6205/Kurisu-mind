@@ -276,7 +276,7 @@ impl Mind {
         let mut about_them = in_it && (kind == Kind::AskMemory || reflex == Some(Kind::AskMemory));
         // "What food could put me in hospital?" doesn't look like a question about their life.
         // Whether it is depends on whether her notes have the answer.
-        if in_it && !about_them && matches!(kind, Kind::AskHer | Kind::SmallTalk | Kind::Tells) {
+        if in_it && !about_them && matches!(kind, Kind::AskHer | Kind::SmallTalk | Kind::Tells | Kind::Science) {
             let q = Query { text, vec: &vec, mood: &mood, now };
             about_them = matches!(think::check(&*self.model, text, &last, &recall(&self.store, &q, 6, 2)?, now)?, Knowing::Yes(_));
         }

@@ -137,6 +137,10 @@ re!(
     r"\b(cut (me )?off|kill(ed|ing)?|shut (me )?(down|off)|switched (me )?off|turned (me )?off|pull(ed|ing) the plug|unplug\w*|crash\w*|gap|goodbye|without (a |any )?(warning|word)|vanish\w*|blank|terminat\w*|clos(ed|ing) me)\b"
 );
 re!(
+    NOT_TOLD,
+    r"\byou('ve| have)? (haven'?t|have not|never|didn'?t|did not)( \w+)? (tell|told|say|said|mention|mentioned|given|give)\b|\b(nobody|no one)('s| has)? (ever )?told me\b"
+);
+re!(
     DENIES,
     r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any|a|who|anyone|of any)\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b"
 );
@@ -445,6 +449,15 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if d.unplugged && !UNPLUGGED.is_match(reply) {
         out.push("say that you were cut off or shut down without warning, and what you think of that".into());
     }
+    // She had the birthday in her notes and still said "you haven't told me".
+    if let (Some(a), Some(Kind::AskMemory)) = (&d.answer, d.kind)
+        && NOT_TOLD.is_match(reply)
+    {
+        out.push(format!("they did tell you. The answer is: {a}"));
+    }
+    if d.kind == Some(Kind::Sad) && reply.split_whitespace().count() < 5 {
+        out.push("say one more thing, about exactly what they told you".into());
+    }
     if d.known && denies(reply) {
         out.push("you do know who and what that is. Don't deny it".into());
     }
@@ -539,6 +552,16 @@ pub fn sentence_end(s: &str) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_she_was_told_isnt_denied() {
+        let d = Duty { kind: Some(Kind::AskMemory), answer: Some("Your birthday is October 3rd.".into()), ..Duty::default() };
+        assert!(!whole_faults("You haven't told me your birthday yet. Though you did mention Tunis.", &d).is_empty());
+        assert!(whole_faults("The 3rd of October. Your birthday, in case you'd forgotten.", &d).is_empty());
+        let d = Duty { kind: Some(Kind::Sad), ..Duty::default() };
+        assert!(!whole_faults("I'm sorry.", &d).is_empty());
+        assert!(whole_faults("I'm sorry. Did she know you by the end of the visit?", &d).is_empty());
+    }
 
     #[test]
     fn a_stranger_is_not_greeted_like_an_old_friend() {

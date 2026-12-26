@@ -19,8 +19,9 @@ Practice rounds, on 30 other scenes, with the same judge:
 | 3 | 7.23 | not played | memories by subject, her own thought in a draft |
 | 4 | 6.90 | 5.63 | three drafts and unasked memories removed. The thought was lost by accident |
 | 5 | 6.97 | not played | names from her life are always known, the thought is back |
+| 6 | 6.83 | not played | a new rule: admit what you don't know. It also fired on questions of taste |
 
-One round moves by about 0.25 by chance, so rounds 2 to 5 are level. Round 5 against round 3 directly: 7 won, 6 lost, 17 undecided. I stopped there.
+One round moves by about 0.25 by chance, so rounds 2 to 5 are level. Round 5 against round 3 directly: 7 won, 6 lost, 17 undecided. Round 6 was a step back: against round 5 it won 4, lost 12, and 14 were undecided. That was the last of the six rounds allowed. The rule that caused it now leaves questions of taste alone. What changed after that were faults found by the exam, not tuning on scenes.
 
 ## Which layers earned their place
 

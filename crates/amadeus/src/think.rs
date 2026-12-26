@@ -271,7 +271,7 @@ fn settle(reflex: Option<Kind>, read: Kind) -> Kind {
 const CHECK: &str = "\
 You check notes about a person. You only report what a note tells you. You never guess, and a note on a related subject is not an answer. Fill in the JSON:
 asked_for: the exact piece of information they want.
-note: the number of the one note that gives it, or 0 if none does. The note will use other words than the question. \"He grew up in Porto\" answers where he comes from, \"she hopes to become a vet\" answers what job she wants, \"he is in his last year of law\" answers what he studies, \"she is learning the harp\" answers what she plays.
+note: the number of the one note that gives it, or 0 if none does. The note will use other words than the question. \"He grew up in Porto\" answers where he comes from, \"she hopes to become a vet\" answers what job she wants, \"he is in his last year of law\" answers what he studies, \"she is learning the harp\" answers what she plays, \"he swims every day for a triathlon\" answers which event he is getting ready for, \"she can't eat gluten\" answers which food is bad for her.
 note_states_it: true only if anyone reading that note would know the answer. A note about a cat does not answer a question about a dog. A note that someone has a sister does not give her age.
 answer: the information, using the note's own words. If they ask about the past or how something used to be, use the note's \"before\" part. Empty if no note states it.";
 

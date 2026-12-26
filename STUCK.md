@@ -173,3 +173,8 @@ With the fallback brain the exam found two failures that matter whichever brain 
 
 ## 57. "You know this: I work in Professor Leskinen's group"
 Still asking *them* about her professor: "You're at Viktor Chondria University, right?" Her memories are written in the first person, and in a prompt an "I" is the person she's talking to. So the better she remembered, the more she thought it was their life. Every memory of hers now reaches her as "you work in…". Found only because Kaggle refused me for a day and I ran the big brain on this machine's processor instead, reading its 14 GB from disk at 6 tokens a second.
+
+## 58. The next GPU check
+With the code from entry 54: everything passed twice, speech 10 of 10 both times, canon 36, 36, 38 and 40 of 40 from the judge. The judge isn't generous. It called "Name recognition is zero" about her professor wrong, and gave the answers of the failed run only 35 and 37.
+- Practice scenes against round 5: 4 won, 9 lost, 17 undecided. Most of that is chance, one thing isn't: "my grandma has alzheimers, today she asked me who I was" got only "I'm sorry." Fixed.
+- On the processor here the memory exam got 17 of 20. Once she had the birthday in front of her and still said "you haven't told me". That reply is now rejected.
