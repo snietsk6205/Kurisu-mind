@@ -234,7 +234,7 @@ impl Mind {
         // data on that individual" about her own professor, and then stood by it.
         let people = persona::known_by_name(&own, text);
         if !people.is_empty() {
-            scene.push_str(&format!("\nYou know this: {}", people.join(" ")));
+            scene.push_str(&format!("\nYou know this: {}", think::to_her(&people.join(" "))));
         }
 
         on(Event::Stage("thinking"));
@@ -419,7 +419,7 @@ impl Mind {
             notes.push_str(&format!("\n{l}"));
         }
         if !own_word.is_empty() {
-            notes.push_str(&format!("\n{own_word}"));
+            notes.push_str(&format!("\n{}", think::to_her(&own_word)));
         }
         if let Stay::Leaves(_) = stay {
             notes.push_str("\nYou've had enough. Say so in one cold sentence and end the conversation. Don't ask anything.");
@@ -486,7 +486,7 @@ impl Mind {
         if (quiet || LATELY.is_match(text))
             && let Some(n) = self.store.items(80)?.into_iter().rev().find(|i| i.kind == "news" && !i.told)
         {
-            out.push((n.id, format!("Something from your own work that you'd like to mention if it fits: {}", n.text)));
+            out.push((n.id, format!("Something from your own work that you'd like to mention if it fits: {}", think::to_her(&n.text))));
         } else if LATELY.is_match(text) {
             out.push((0, life::at_work(&self.store)?));
         }
@@ -529,7 +529,7 @@ impl Mind {
             why.append(&mut self.noticed);
         }
         why.push(match &news {
-            Some(n) => format!("You're the one calling them, because of something from your own work: {} Open with it in your own words, as if you'd nearly not called.", n.text),
+            Some(n) => format!("You're the one calling them, because of something from your own work: {} Open with it in your own words, as if you'd nearly not called.", think::to_her(&n.text)),
             None => "You're the one calling them, for no reason you'd admit to. Give a bad excuse.".into(),
         });
         let (mut history, said) = self.history()?;
@@ -691,7 +691,7 @@ impl Mind {
             s.push(format!("Checked by hand: {}, so the answer is {}. Say it, without any working.", x.expr, x.answer));
         }
         match (&t.answer, t.knows) {
-            (Some(a), _) => s.push(format!("You do remember this: {a}. Say it.")),
+            (Some(a), _) => s.push(format!("You do remember this: {}. Say it.", think::to_her(a.trim_end_matches('.')))),
             (_, Some(false)) => s.push("They never told you this. Say so. Don't guess and don't hint that you half know.".into()),
             _ => {}
         }

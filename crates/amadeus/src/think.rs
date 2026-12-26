@@ -405,6 +405,33 @@ pub fn to_their_face(thought: &str) -> String {
     .replace("you was ", "you were ")
 }
 
+/// Her memories are written as "I work in Leskinen's group". Told that way in a prompt, she
+/// takes them for something the other person said about themselves.
+pub fn to_her(memory: &str) -> String {
+    static I: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(^|[.!?:] )?\b(I am|I was|I'm|I've|I'd|I'll|I|my|My|me|mine|myself|am I|was I)\b").unwrap());
+    I.replace_all(&memory.replace('’', "'"), |c: &regex::Captures| {
+        let start = c.get(1).map(|m| m.as_str());
+        let you = match &c[2] {
+            "I am" => "you are",
+            "I was" => "you were",
+            "I'm" => "you're",
+            "I've" => "you've",
+            "I'd" => "you'd",
+            "I'll" => "you'll",
+            "my" | "My" => "your",
+            "mine" => "yours",
+            "myself" => "yourself",
+            "am I" => "are you",
+            "was I" => "were you",
+            _ => "you",
+        };
+        let you = if start.is_some() { format!("Y{}", &you[1..]) } else { you.to_string() };
+        format!("{}{you}", start.unwrap_or(""))
+    })
+    .into_owned()
+}
+
 /// One memory, as she'd note it to herself.
 pub fn line(m: &Remembered, now: i64) -> String {
     let mut s = m.text.trim_end_matches('.').to_string();
@@ -433,6 +460,19 @@ pub fn ago(at: i64, now: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn her_memories_are_about_her() {
+        assert_eq!(
+            to_her("You know this: I work at the institute, in Professor Leskinen's group."),
+            "You know this: You work at the institute, in Professor Leskinen's group."
+        );
+        assert_eq!(
+            to_her("My father and me. I'm not his assistant, and I was cross."),
+            "Your father and you. You're not his assistant, and you were cross."
+        );
+        assert_eq!(to_her("Mayuri is kind. It's in Akihabara."), "Mayuri is kind. It's in Akihabara.");
+    }
 
     #[test]
     fn notes_turn_into_talk() {
