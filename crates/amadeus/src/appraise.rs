@@ -122,11 +122,12 @@ re!(
     r"\b(should|shall|could|can|would|might|must) (i|we|my)\b|\b(do|did) i (do|say|tell|need|fix|stop|start|get|make|deal|handle|even|keep|always|know if)\b|\bwhat (am|are) i supposed\b|\bhow (do|can|would) i\b|\bif i\b|\bmy (point|question)\b|\bwhy (do|am|does|did|can'?t|is) (i|my)\b|\b(think|feel|opinion) (of|about) (me|my|us)\b"
 );
 
-/// The fast path: only what a rule can be sure of.
-/// Are they in the sentence themselves?
+/// Are they in the sentence themselves? "Tell me about Ruka" is about Ruka.
 pub fn first_person(text: &str) -> bool {
     static ME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(i|i'?m|i'?ve|i'?d|my|mine|me|myself)\b").unwrap());
-    ME.is_match(&text.replace('’', "'"))
+    static TELL_ME: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\b(tell|give|show|teach|help|let|remind|trust|(explain|talk|describe \w+) to) me\b").unwrap());
+    ME.is_match(&TELL_ME.replace_all(&text.replace('’', "'"), ""))
 }
 
 /// Words that can be meant harmlessly or not at all harmlessly. They always get a second look.
@@ -134,6 +135,7 @@ pub fn might_be_dark(text: &str) -> bool {
     DARK.is_match(&text.replace('’', "'"))
 }
 
+/// The fast path: only what a rule can be sure of.
 pub fn reflex(text: &str) -> Option<Kind> {
     if CRISIS.is_match(text) {
         return Some(Kind::Crisis);
@@ -250,6 +252,16 @@ pub fn impact(kind: Kind, strength: u8, mood: &Mood) -> Impact {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tell_me_is_not_about_them() {
+        for t in ["Tell me about Ruka.", "explain to me what a D-mail is", "Give me one reason."] {
+            assert!(!first_person(t), "{t}");
+        }
+        for t in ["Tell me what I said yesterday", "Remind me when my exam is", "Do you know me?", "What do you know about me?"] {
+            assert!(first_person(t), "{t}");
+        }
+    }
 
     #[test]
     fn reflexes_catch_what_must_not_be_missed() {

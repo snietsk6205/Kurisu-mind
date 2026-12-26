@@ -185,3 +185,8 @@ With the code from entry 54: everything passed twice, speech 10 of 10 both times
 Commit 8687bde passed every check in one run. But the judge had marked one of its 80 canon answers "knows too much", and my own check only looked at a word list. "What did Okabe do in 2011?" got "He's busy playing mad scientist in the lab", though her memories stop in August 2010. So that run doesn't count.
 - Questions about her people after her last memory now get "I don't know".
 - The judge's leaks count from now on. Each one gets a second look, where it has to quote the words that give her away, because it also flagged "lab meetings", and she has worked in labs all her life. A leak that stands fails the run.
+- *The fix went too far.* Asked about 2011 she then said "I have no idea who Okabe is", and once "that's not a person I've actually met" about Mayuri. Her memories said what her friends do, but not that they're friends. Now they do, and denying somebody she knows is rejected.
+- "Tell me about Ruka" counted as a question about whoever asked, because of the "me". She answered "You never mentioned her."
+- She said she doesn't mind "Christina". Her own memory now says that she hates it.
+- I found the last ones by reading her answers to the lab questions, so the canon score is a check that nothing broke, not proof that she'd do as well on questions I've never seen.
+- *Asking the wrong version.* `cargo test` doesn't rebuild the app, so for an hour my quick questions went to the old one and looked like failed fixes. The question script now builds first. The exams always did.
