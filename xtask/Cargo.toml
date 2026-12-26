@@ -2,7 +2,7 @@
 name = "xtask"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license = "GPL-3.0-only" # because of kakasi, which the app itself does not contain
 publish = false
 
 [dependencies]
@@ -11,3 +11,4 @@ amadeus = { path = "../crates/amadeus" }
 anyhow = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde_json = "1"
+kakasi = "0.1.0"

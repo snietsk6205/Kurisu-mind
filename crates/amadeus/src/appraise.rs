@@ -167,6 +167,14 @@ pub fn claims_a_past(text: &str, first: bool) -> bool {
     when || (first && YOU.is_match(text) && !text.contains("made me laugh") && !text.contains("made me smile"))
 }
 
+/// "Who do you trust most?" She may dodge that, but "I don't remember" is no answer to it.
+pub fn wants_an_opinion(text: &str) -> bool {
+    static OPINION: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(would|could|should|if|trust|like|love|hate|think|feel|believe|best|worst|most|which one|prefer|mind|want|any good|miss|enjoy|bother|afraid|thoughts)\b").unwrap()
+    });
+    OPINION.is_match(text)
+}
+
 /// Is anything asked, with or without a question mark?
 pub fn asks(text: &str) -> bool {
     static ASKS: LazyLock<Regex> = LazyLock::new(|| {

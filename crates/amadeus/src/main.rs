@@ -402,7 +402,9 @@ fn pipe(cfg: &Config) -> Result<()> {
                 std::fs::write(&t[7..], &wav)?;
                 let heard = ear.as_mut().unwrap().write_down(&ears::read_wav(&wav)?, Some("ja"))?;
                 let differs = amadeus::japanese::differs(&ja, &heard);
-                out(json!({"aloud": ja, "how": how, "heard": heard, "differs": differs, "same": mind.same_meaning(&last, &heard)?}));
+                out(
+                    json!({"aloud": ja, "how": how, "heard": heard, "differs": differs, "same": mind.same_meaning(&last, &heard)?, "translated": mind.same_meaning(&last, &ja)?}),
+                );
             }
             t if t.starts_with("/read ") => {
                 let text = amadeus::critique::read(&t[6..])?;

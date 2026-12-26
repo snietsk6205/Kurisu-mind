@@ -230,6 +230,13 @@ impl Mind {
             scene.push_str(&format!("\n{}", lately_hers.iter().map(|l| l.1.as_str()).collect::<Vec<_>>().join("\n")));
         }
 
+        // Who and what they mean has to come before the thought. She once thought "I have no
+        // data on that individual" about her own professor, and then stood by it.
+        let people = persona::known_by_name(&own, text);
+        if !people.is_empty() {
+            scene.push_str(&format!("\nYou know this: {}", people.join(" ")));
+        }
+
         on(Event::Stage("thinking"));
         let chat = &history[1 + warm_up().len()..];
         let lately: Vec<_> = chat[..chat.len().saturating_sub(1)]
@@ -292,12 +299,12 @@ impl Mind {
                     own_word = format!("This is private: {} Hint at most, or refuse to talk about it.", mine[i].0);
                 }
                 Own::Yes(i, a) => {
-                    own_word = format!("Your own memory of this: {}", mine[i].0);
+                    own_word = format!("Your own memory of this: {} That's all of it, so don't add anything that happened.", mine[i].0);
                     t.answer = Some(a);
                 }
                 Own::Near(i) if !mine[i].1 => own_word = format!("True of you: {}", mine[i].0),
                 // Not knowing only matters if they asked.
-                Own::Blank if text.contains('?') && lately_hers.is_empty() => {
+                Own::Blank if text.contains('?') && lately_hers.is_empty() && !appraise::wants_an_opinion(text) => {
                     blank = true;
                     own_word =
                         "You have no memory of what they're asking. Say you don't know or don't remember. Don't invent anything about your life.".into();
@@ -306,7 +313,6 @@ impl Mind {
             }
             // Whatever they want to know about Maho, she knows who Maho is.
             if t.answer.is_none() && !own_word.contains("private") {
-                let people = persona::known_by_name(&own, text);
                 if blank && !people.is_empty() {
                     // Told only that she doesn't know, she denied ever hearing of her own professor.
                     blank = false;
@@ -336,7 +342,10 @@ impl Mind {
                 // Nobody in the sentence is them, or someone they've told her about.
                 Knowing::No if !about_them && !self.names_someone_known(text)? => {
                     kind = Kind::AskHer;
-                    own_word = "If this is about your own life, answer from your memories, or say you don't remember. If it's about theirs, nobody has told you. Don't invent anything.".into();
+                    // Unless she does know who they mean. This once made her deny her own professor.
+                    if people.is_empty() {
+                        own_word = "If this is about your own life, answer from your memories, or say you don't remember. If it's about theirs, nobody has told you. Don't invent anything.".into();
+                    }
                 }
                 // Whatever else it looked like, it was about them. Guessing would be a lie.
                 Knowing::No if !matches!(kind, Kind::Advice | Kind::Sad | Kind::Joke) => {
@@ -355,6 +364,10 @@ impl Mind {
             if new {
                 own_word = "They talk about something you did together before today. You've never talked to them before today, so it wasn't you. Say so in passing, don't play along.".into();
             }
+        }
+        let known = ["Your own memory", "True of you", "You know this"].iter().any(|w| own_word.starts_with(w));
+        if known && voice::denies(&t.thought) {
+            t.thought.clear();
         }
         t.kind = kind.key();
 
@@ -390,6 +403,7 @@ impl Mind {
             sum: sum.clone(),
             unknown: t.knows == Some(false),
             blank,
+            known,
             answer: t.answer.clone(),
             grounds: grounds.join(" "),
             own_word: own_word.clone(),
@@ -407,6 +421,9 @@ impl Mind {
         }
         if let Stay::Leaves(_) = stay {
             notes.push_str("\nYou've had enough. Say so in one cold sentence and end the conversation. Don't ask anything.");
+        }
+        if std::env::var_os("AMADEUS_TRACE").is_some() {
+            eprintln!("--- told\n{notes}");
         }
         let reply = self.speak(&history, &notes, &t, &duty, on)?;
         self.store.add_message(self.now(), true, &reply)?;
@@ -769,7 +786,7 @@ impl Mind {
             let d = self.draft(history, &n, duty, fussy)?;
             let reply = d.text();
             let whole = voice::whole_faults(&reply, duty);
-            if whole.is_empty() || (!careful && !fussy && !reply.is_empty()) {
+            if whole.is_empty() || (!careful && !fussy && !reply.is_empty() && !(duty.known && voice::denies(&reply))) {
                 on(Event::Say(reply.clone()));
                 return Ok(reply);
             }

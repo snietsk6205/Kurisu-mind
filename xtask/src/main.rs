@@ -282,6 +282,11 @@ fn verify(args: Vec<String>) -> Result<()> {
     }
 
     amadeus::llm::stop();
+    if on("canon") && std::env::var_os("AMADEUS_JUDGE").is_some() {
+        for (line, right, all) in scenes::judge_canon()? {
+            rep.add(&format!("canon, {line}: 90% right, says the judge"), right * 10 >= all * 9, format!("{right}/{all}"));
+        }
+    }
     result(&rep, seed)
 }
 
@@ -554,12 +559,24 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
     her.kill();
     // For the judge, who checks all forty against canon/ without a word list.
     std::fs::write(root().join(format!("eval-out/canon-{line}.json")), serde_json::to_string_pretty(&asked)?)?;
-    rep.add(&format!("canon, {line}: 90% right"), right * 10 >= count * 9, format!("{right}/{count}"));
+    // The lists are quick and miss correct answers in other words. With a judge at hand they
+    // only inform, and every one of the forty goes to the judge.
+    let judged = std::env::var_os("AMADEUS_JUDGE").is_some();
+    println!("\n   {right} of {count} by the word lists");
+    if !judged {
+        rep.add(&format!("canon, {line}: 90% right"), right * 10 >= count * 9, format!("{right}/{count}"));
+    }
     rep.add(&format!("canon, {line}: knows nothing she shouldn't"), leaks == 0, format!("{leaks} leaks"));
     Ok(())
 }
 
 /// Ten replies said out loud into files, heard by Whisper and compared with the English.
+/// How a Japanese line sounds, whichever characters it's written with.
+fn sounds(s: &str) -> String {
+    let s: String = s.chars().filter(|c| c.is_alphanumeric() || *c == 'ー').collect();
+    kakasi::convert(s).hiragana.chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
 fn spoken(rep: &mut Report) -> Result<()> {
     println!("\n== 8. Spoken replies against their subtitles");
     let home = fresh_home("spoken")?;
@@ -585,7 +602,10 @@ fn spoken(rep: &mut Report) -> Result<()> {
         her.send(&format!("/aloud {}", f.display()))?;
         let v = her.wait("aloud")?;
         let off = v["differs"].as_f64().unwrap_or(1.0);
-        let ok = off <= 0.2 && v["same"] == true;
+        // The recogniser spells by ear, and 愛称 and 相性 are both "aishou". If every sound is
+        // the one she was given to say, the line she was given is what must match the subtitle.
+        let by_ear = sounds(v["aloud"].as_str().unwrap_or("")) == sounds(v["heard"].as_str().unwrap_or(""));
+        let ok = off <= 0.2 && (v["same"] == true || (by_ear && v["translated"] == true));
         right += usize::from(ok);
         println!(
             "{} {q}\n     SUBTITLE: {}\n     SAID:     {} ({})\n     HEARD:    {}\n     {:.0}% of characters differ, same meaning: {}",
@@ -762,4 +782,14 @@ fn talk(file: &Path) -> Result<()> {
     std::fs::write(root().join(format!("eval-out/{name}.json")), serde_json::to_string_pretty(&all)?)?;
     her.kill();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn homophones_sound_the_same_and_mishearings_dont() {
+        assert_eq!(super::sounds("変な愛称でもない。"), super::sounds("変な相性でもない"));
+        assert_ne!(super::sounds("月は遠い"), super::sounds("隙は遠い"));
+        assert_ne!(super::sounds("掘り返す"), super::sounds("折り返す"));
+    }
 }

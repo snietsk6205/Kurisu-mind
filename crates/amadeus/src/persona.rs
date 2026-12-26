@@ -81,6 +81,7 @@ static NAMES: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         ("moeka|kiryu", "Kiryu"),
         ("sern", "SERN"),
         ("christina", "Christina"),
+        ("radio kaikan", "Radio Kaikan"),
         ("future gadget|your lab|akihabara", "television repair shop"),
         ("d-?mails?|(your|the lab's) microwave|phone ?wave", "microwave"),
         ("your (time )?machine|time leap", "device that sends"),

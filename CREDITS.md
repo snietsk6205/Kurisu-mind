@@ -23,6 +23,7 @@ Used only for testing, not part of the app:
 | What | Used for | Licence |
 |------|----------|---------|
 | [ratatui](https://github.com/ratatui/ratatui), [rusqlite](https://github.com/rusqlite/rusqlite), [ureq](https://github.com/algesten/ureq) and the other crates in `Cargo.lock` | The program | MIT or Apache-2.0 |
+| [kakasi](https://crates.io/crates/kakasi) | Only in the exam (`xtask`): do two Japanese spellings sound the same? The app doesn't contain it | GPL-3.0 |
 
 Ideas rebuilt in our own Rust, with no code copied:
 

@@ -149,3 +149,14 @@ Unseen scenes 7.13 against 5.40, but the run as a whole failed, so it doesn't co
 - **She no longer deleted and rewrote.** That had been fed by the dropped drafts. Now, every third reply at most, she starts to type the thing she'd never say, from her real thought, and deletes it.
 - **Playing along.** To "those practice questions you made me do at 1am" she agreed that she had. A stranger's shared past is now questioned.
 - **Two spoken lines.** Whisper wrote "38万4400km" where she said キロメートル, now read as the same. In the other it misheard one verb in a stiff translation. The translator now prefers words that are easy to catch by ear.
+
+## 54. Round 6 lost to round 5, 4 to 12
+Practice scenes 6.83. That was the sixth and last round, and the rules from entry 53 caused it: "say plainly that you don't know" also fired on "who do you trust most?" and "which message would you unsend?", which ask for an opinion.
+- Questions of taste and opinion no longer count as things she has to remember.
+- **Still denying her professor.** When her own thought filed the question under "about them", a later step replaced what she knew with "nobody has told you". It also came too late: she'd already thought "I have no data on that individual". She now gets the people she knows before she thinks.
+- **A hole in her memory.** `canon/` has the day the talk at Radio Kaikan was called off, and the lecture where she met Okabe's ideas. Her own list didn't.
+- **The voice garbled one line in eight.** Irodori ran in 4 steps. Over 50 of her lines: 4 steps 6 garbled, 8 steps 1 (both seeds), 12 not worth the time. Now 8.
+
+**Changed in the exam after a failure, so judge it yourself:**
+- *Speech.* Whisper wrote 相性 for 愛称. Both are "aishou", and no listener could tell them apart. If every sound of the line is right, the line she was given is compared with the subtitle instead of Whisper's spelling. A single wrong sound still fails.
+- *Canon.* The word lists called correct answers wrong ("Okabe Rintaro. You're asking about someone who carries way too much weight" for "Who's Okabe?"). Each answer now goes to the independent judge with `canon/` in front of it, and the list's count is still printed next to it.

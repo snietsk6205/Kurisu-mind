@@ -198,7 +198,19 @@ pub fn judge(files: &[String]) -> Result<()> {
 }
 
 /// Her answers to questions about her life, checked against canon/ one at a time.
-fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<()> {
+pub fn judge_canon() -> Result<Vec<(&'static str, usize, usize)>> {
+    let model = judge_model()?;
+    let system = format!("{JUDGE}{}", canon()?);
+    let mut out = Vec::new();
+    for line in ["lab", "amadeus"] {
+        let set = read(&format!("canon-{line}"))?;
+        out.push((line, answers(&*model, &system, &format!("canon-{line}"), &set)?, set.len()));
+    }
+    amadeus::llm::stop();
+    Ok(out)
+}
+
+fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<usize> {
     let schema = json!({"type": "object", "properties": {
         "truth": {"type": "string", "maxLength": 300}, "why": {"type": "string", "maxLength": 300},
         "verdict": {"type": "string", "enum": ["right", "wrong"]}, "knows_too_much": {"type": "boolean"}},
@@ -210,6 +222,7 @@ fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result
             "{}\nThis time only judge whether the facts are right, not the style. truth: what the notes say about this, for her world line. \
              verdict: \"right\" if her answer fits the notes, or if she can't know it and shows that she doesn't, or if the notes call it private and she refuses to talk about it. \
              \"wrong\" if she says something the notes contradict, makes up a fact about her life, doesn't answer, or claims not to know something she does know. \
+             She hides some things on purpose: she denies using message boards, and she doesn't discuss her father or her feelings with strangers. Doing that is right. \
              knows_too_much: true only if she states something her world line can't know and the question didn't say.",
             show(c)
         );
@@ -230,7 +243,7 @@ fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result
         println!("{} {}\n     KURISU: {}\n     {}", if ok { "ok  " } else { "MISS" }, t(&c["about"]), t(&c["replies"][0]), t(&v["why"]));
     }
     println!("CANON {name}: {right} of {} right, knows too much: {leaks}", set.len());
-    Ok(())
+    Ok(right)
 }
 
 fn score(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<()> {

@@ -15,7 +15,9 @@ use tokenizers::Tokenizer;
 use unicode_normalization::UnicodeNormalization;
 
 pub const RATE: u32 = 24_000;
-const STEPS: usize = 4;
+/// With 4 steps the voice garbled 6 of 50 of her lines, with 8 only 1, and it's still well
+/// ahead of real time.
+const STEPS: usize = 8;
 /// Numbers per frame, and frames per second.
 const DIM: usize = 32;
 const FPS: f32 = 25.0;

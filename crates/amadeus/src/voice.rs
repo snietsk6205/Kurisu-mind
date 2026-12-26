@@ -71,7 +71,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|no (data|records?) available|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|(this|the) current session|past interactions|data entr(y|ies)|memory banks?|context provided|(in|from) my files|no (data|records?) available|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -129,6 +129,18 @@ re!(
     r"\b(that'?s|what|quite|pretty|very|such) (a |an |the |some |quite |pretty |very |really |rather )*(\w+ly )?(bold|loaded|massive|huge|big|dangerous|classic|lazy|strange|odd|weird|vague|terrible|tricky|trick|impossible|dramatic|specific|interesting|wild|sweeping|baseless|absurd)?,? ?(leap|assumption|claim|question|accusation|premise|fallacy|trap|hypothesis|opening( line| move| statement)?|subjective)\b|\bbold of you\b|\bis (a )?subjective( term)?\b|\b(first conversation|someone (who )?(just|hasn'?t|you'?ve just|you don'?t)|(we|we'?ve|you'?ve|you) (literally )?(only |just |barely )+(just )?(met|started talking|got here|showed up|walked in))\b"
 );
 re!(
+    SUSPICIOUS,
+    r"\btest(ing)? (me|if|whether|to see|my)\b|\b(a|this|another|some) (test|trap|bait)\b|\b(bait|probing|hallucinat\w*|loaded question|conversation history|previous questions?|session|core memory)\b|\b(memory|data) (fragments?|logs?|dump)\b|\bmy (notes|files|logs)\b"
+);
+re!(
+    DENIES,
+    r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any|a|who|anyone|of any)\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b"
+);
+/// Does she claim not to know who or what they mean?
+pub fn denies(s: &str) -> bool {
+    DENIES.is_match(s)
+}
+re!(
     BLANK,
     r"\bnever heard\b|\b(doesn'?t|don'?t|not|isn'?t|nothing) (\w+ ){0,2}(ring|familiar|recall|recognis\w+|recogniz\w+)\b|\bmeans nothing\b|\bcuts? (off|out)\b|\bstops? (before|there|in|at)\b|\b(can'?t|couldn'?t|wouldn'?t) (\w+ )?(know|tell|remember|recall|say)\b|\b(who|what)('s| is| are) (that|a|an|the|he|she|this|\w+)\?|\bno memor(y|ies)\b"
 );
@@ -154,6 +166,10 @@ re!(
 /// Thoughts about managing the person, rather than about what they said, make her sound
 /// like a counsellor. Those never reach the reply.
 pub fn usable_thought(t: &str, kind: Kind) -> bool {
+    // "They're testing me." A real person thinks about pudding, not about being examined.
+    if SUSPICIOUS.is_match(t) {
+        return false;
+    }
     let science = matches!(kind, Kind::Science | Kind::Argument | Kind::Advice);
     let hard_times = matches!(kind, Kind::Sad | Kind::Crisis);
     let explains = hard_times && EXPLAINING.is_match(t);
@@ -187,6 +203,8 @@ pub struct Duty {
     pub unknown: bool,
     /// They asked for something about her own life that she has no memory of.
     pub blank: bool,
+    /// She does have a memory of who or what this is about.
+    pub known: bool,
     /// Words of the known answer. One group must appear.
     pub answer: Option<String>,
     /// Text she may legitimately refer back to.
@@ -417,6 +435,9 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     }
     if d.blank && !ADMITS.is_match(reply) && !BLANK.is_match(reply) {
         out.push("say plainly that you don't know or don't remember".into());
+    }
+    if d.known && denies(reply) {
+        out.push("you do know who and what that is. Don't deny it".into());
     }
     if let Some(a) = &d.answer {
         let want = crate::recall::stems(a);
