@@ -189,7 +189,7 @@ pub fn same(model: &dyn Model, english: &str, heard: &str) -> Result<bool> {
             "You check subtitles strictly. Tone may differ. Facts, names, numbers and the point being made may not. The Japanese was written down by a machine that listened, so a word may be spelled as another one that sounds the same. Read it by sound.",
         ),
         Msg::user(format!(
-            "Heard in Japanese: {heard}\nSubtitle: {english}\n\nin_english: translate what was heard. same_meaning: does the subtitle say the same?"
+            "Heard in Japanese: {heard}\nSubtitle: {english}\n\nFirst put your own English translation of the Japanese in in_english. Then compare it with the subtitle. same_meaning is true if both say the same."
         )),
     ];
     let v = ask_json(model, &Ask { messages, temperature: 0.0, max_tokens: 400, schema: Some(schema), lane: Lane::Other })?;

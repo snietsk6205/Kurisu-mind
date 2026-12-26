@@ -161,3 +161,6 @@ Practice scenes 6.83. That was the sixth and last round, and the rules from entr
 - *Speech.* Whisper wrote 相性 for 愛称. Both are "aishou", and no listener could tell them apart. If every sound of the line is right, the line she was given is compared with the subtitle instead of Whisper's spelling. A single wrong sound still fails.
 - *Canon.* The word lists called correct answers wrong ("Okabe Rintaro. You're asking about someone who carries way too much weight" for "Who's Okabe?"). Each answer now goes to the independent judge with `canon/` in front of it, and the list's count is still printed next to it.
 - *Rewriting.* This check once passed on the frame of the input box disappearing. It now reads only her own words, and she has to write something else afterwards.
+
+## 55. "The model returned broken JSON"
+The app stopped in the middle of the speech exam with the smaller brain. Repeating the request didn't help, warmer or not. The server's raw answer showed why: told not to think, Gemma E4B sometimes still wrote 800 words of "thinking process" into a separate channel, where the output format doesn't apply, and never got to the answer. `enable_thinking: false` isn't enough. `thinking_budget_tokens: 0` stops it at once.

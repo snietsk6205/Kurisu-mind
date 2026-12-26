@@ -161,6 +161,8 @@ impl Model for LlamaCpp {
             "cache_prompt": true,
             "id_slot": ask.lane as u8,
             "chat_template_kwargs": {"enable_thinking": false},
+            // The smaller Gemma sometimes thinks anyway, out of sight, until it runs out of room.
+            "thinking_budget_tokens": 0,
         });
         if let Some(s) = &ask.schema {
             body["response_format"] = json!({"type": "json_schema", "json_schema": {"name": "out", "strict": true, "schema": s}});
