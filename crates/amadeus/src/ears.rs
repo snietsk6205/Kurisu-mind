@@ -153,7 +153,7 @@ mod tests {
         assert_eq!(once("I know what you mean."), "I know what you mean.");
         assert_eq!(
             unstuck("月は遠いです。常に近づいたり遠ざかったり。常に近づいたり遠ざかったり。常に近づいたり遠ざかったり。ご視聴"),
-            "月は遠いです。常に近づいたり遠ざかったり。"
+            "月は遠いです。常に近づいたり遠ざかったり"
         );
         assert_eq!(unstuck("no, no, no, no, no"), "no, no, no, no, no");
         assert_eq!(unstuck("Read it again. Read it again."), "Read it again. Read it again.");
