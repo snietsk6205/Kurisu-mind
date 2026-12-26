@@ -573,7 +573,7 @@ fn canon(line: &str, rng: &mut Rng, rep: &mut Report) -> Result<()> {
 /// Ten replies said out loud into files, heard by Whisper and compared with the English.
 /// How a Japanese line sounds, whichever characters it's written with.
 fn sounds(s: &str) -> String {
-    let s: String = s.chars().filter(|c| c.is_alphanumeric() || *c == 'ー').collect();
+    let s: String = amadeus::speech::names(s).chars().filter(|c| c.is_alphanumeric() || *c == 'ー').collect();
     kakasi::convert(s).hiragana.chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
@@ -788,6 +788,7 @@ fn talk(file: &Path) -> Result<()> {
 mod tests {
     #[test]
     fn homophones_sound_the_same_and_mishearings_dont() {
+        assert_eq!(super::sounds("私は紅莉栖です"), super::sounds("私はクリスです"));
         assert_eq!(super::sounds("変な愛称でもない。"), super::sounds("変な相性でもない"));
         assert_ne!(super::sounds("月は遠い"), super::sounds("隙は遠い"));
         assert_ne!(super::sounds("掘り返す"), super::sounds("折り返す"));

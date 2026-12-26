@@ -181,8 +181,14 @@ fn read_numbers(s: &str) -> String {
     out.replace('%', "パーセント")
 }
 
+/// Her name is said "Kurisu" and gets written down as クリス, which reads as "Chris".
+fn by_name(heard: &str) -> String {
+    heard.replace("クリステ", "\0").replace("クリス", "紅莉栖").replace('\0', "クリステ")
+}
+
 /// Does what somebody heard mean the same as the subtitle?
 pub fn same(model: &dyn Model, english: &str, heard: &str) -> Result<bool> {
+    let heard = by_name(heard);
     let schema = json!({"type": "object", "properties": {"in_english": {"type": "string", "maxLength": 500}, "same_meaning": {"type": "boolean"}}, "required": ["in_english", "same_meaning"], "additionalProperties": false});
     let messages = vec![
         Msg::system(
@@ -244,6 +250,11 @@ pub fn differs(a: &str, b: &str) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn her_name_is_not_chris() {
+        assert_eq!(by_name("クリスティーナじゃなくてクリスです"), "クリスティーナじゃなくて紅莉栖です");
+    }
 
     #[test]
     fn strangers_get_polite_speech_until_something_changes() {

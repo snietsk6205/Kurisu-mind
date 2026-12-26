@@ -50,7 +50,8 @@ impl Ears {
                 return Ok(quick);
             }
         }
-        Ok(once(&self.attempt(audio, language, 0)?).to_string())
+        let slow = self.attempt(audio, language, 0)?;
+        Ok(once(unstuck(&slow)).to_string())
     }
 
     fn attempt(&mut self, audio: &[f32], language: Option<&str>, steps: i32) -> Result<String> {
@@ -84,6 +85,23 @@ fn echoes(s: &str) -> bool {
     let c: Vec<char> = s.chars().filter(|c| c.is_alphanumeric()).collect();
     let n = c.len();
     n >= 16 && c[..n - 8].windows(8).any(|w| w == &c[n - 8..])
+}
+
+/// Whisper can get stuck and write the same sentence over and over until its time is up.
+/// Nobody says one three times running, so it's kept once, and what comes after a stuck
+/// stretch is made up as well.
+fn unstuck(s: &str) -> &str {
+    let at: Vec<usize> = s.char_indices().map(|c| c.0).chain([s.len()]).collect();
+    let n = at.len() - 1;
+    for from in 0..n {
+        for len in 10..=(n - from) / 3 {
+            let part = |k: usize| &s[at[from + k * len]..at[from + (k + 1) * len]];
+            if part(0) == part(1) && part(1) == part(2) {
+                return s[..at[from + len]].trim();
+            }
+        }
+    }
+    s
 }
 
 /// A whole sentence heard twice in a row, letter for letter, was said once.
@@ -133,6 +151,12 @@ mod tests {
         assert!(echoes("ちっ、いいですよ。明日考えましょう。いいですよ。明日考えましょう。"));
         assert!(!echoes("I know what you mean, and I still think you're wrong."));
         assert_eq!(once("I know what you mean."), "I know what you mean.");
+        assert_eq!(
+            unstuck("月は遠いです。常に近づいたり遠ざかったり。常に近づいたり遠ざかったり。常に近づいたり遠ざかったり。ご視聴"),
+            "月は遠いです。常に近づいたり遠ざかったり。"
+        );
+        assert_eq!(unstuck("no, no, no, no, no"), "no, no, no, no, no");
+        assert_eq!(unstuck("Read it again. Read it again."), "Read it again. Read it again.");
     }
 
     #[test]
