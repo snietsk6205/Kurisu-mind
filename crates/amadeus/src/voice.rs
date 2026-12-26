@@ -146,10 +146,11 @@ re!(
 );
 re!(NAMED, r"\bmind\b.*\b(christina|assistant|zombie|nicknames?)\b|\b(call|calling) you (christina|assistant)\b");
 re!(FINE_BY_HER, r"\b(don'?t|do not|wouldn'?t) (really |actually )?(mind|care)\b|\b(that'?s|it'?s) (fine|okay|ok)\b|\bi like (it|that)\b");
+re!(HALF_KNOWS, r"\b(sounds|seems|feels|is|looks) (vaguely |a bit |somewhat |almost )?familiar\b|\brings a (faint |vague )?bell\b");
 re!(STRANGER, r"\bwho \w+ is\b|\bnever (heard|met)\b|\bwho('s| is) (that|he|she)\b|\bdon'?t know (him|her|any|an?)\b");
 re!(
     DENIES,
-    r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any|a|who|anyone|of any)\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b|\b(never|not|haven'?t)\b[^.!?]{0,25}\b(actually )?met\b"
+    r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any\w*|a|who|of any)\b|\b(by|of) that name\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b|\b(never|not|haven'?t)\b[^.!?]{0,25}\b(actually )?met\b"
 );
 /// Does she claim not to know who or what they mean?
 pub fn denies(s: &str) -> bool {
@@ -474,6 +475,10 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if NAMED.is_match(&d.heard) && FINE_BY_HER.is_match(reply) {
         out.push("you do mind: you can't stand that name".into());
     }
+    // A name nobody ever told her can't sound "like something buried in a file about gaming".
+    if d.blank && d.own_word.contains("never heard") && HALF_KNOWS.is_match(reply) {
+        out.push("you've never heard it, so it can't sound familiar".into());
+    }
     // Not knowing what he did later isn't the same as not knowing him.
     if d.blank && d.own_word.starts_with("You do know this") && STRANGER.is_match(reply) {
         out.push("you do know them. You only don't know what happened later".into());
@@ -581,6 +586,10 @@ mod tests {
         let d = Duty { blank: true, own_word: "You do know this, from before: Okabe Rintaro runs the lab.".into(), ..Duty::default() };
         assert!(!whole_faults("I have no idea who Okabe is. My memories only go up to August 2010.", &d).is_empty());
         assert!(whole_faults("I don't know. My memories of him stop in August 2010.", &d).is_empty());
+        assert!(denies("I don't know anything about anyone by that name."));
+        let d = Duty { blank: true, own_word: crate::persona::blank_look("Hashida"), ..Duty::default() };
+        assert!(!whole_faults("The name sounds familiar, but I don't actually remember knowing him.", &d).is_empty());
+        assert!(whole_faults("Never heard of him. Who is he?", &d).is_empty());
         assert!(denies("That's not a person I've actually met.") && !denies("We met at Radio Kaikan."));
         let d = Duty { heard: "Do you mind being called Christina?".into(), ..Duty::default() };
         assert!(!whole_faults("No, I don't mind. Do you even listen when I tell you it's not my name?", &d).is_empty());

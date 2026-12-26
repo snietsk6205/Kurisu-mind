@@ -190,3 +190,4 @@ Commit 8687bde passed every check in one run. But the judge had marked one of it
 - She said she doesn't mind "Christina". Her own memory now says that she hates it.
 - I found the last ones by reading her answers to the lab questions, so the canon score is a check that nothing broke, not proof that she'd do as well on questions I've never seen.
 - *Asking the wrong version.* `cargo test` doesn't rebuild the app, so for an hour my quick questions went to the old one and looked like failed fixes. The question script now builds first. The exams always did.
+- *The run of 90d8b9d* passed everything but `cargo fmt`, one line I had pushed unformatted, so it doesn't count either. Canon 38 and 39 of 40, no leaks, final scenes 7.10 against 5.43.
