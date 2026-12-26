@@ -155,6 +155,23 @@ pub fn unheard(line: Line, heard: &str, earlier: &str) -> Option<String> {
         .find(|m| NAMES.is_match(m) && !earlier.contains(&m.to_lowercase()))
 }
 
+/// "What did Okabe do in 2011?" She'd describe him as she last saw him, as if that were now.
+pub fn after_her_time(line: Line, text: &str) -> bool {
+    static YEAR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(20\d\d)\b").unwrap());
+    static SINCE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(after|since|following) (your|the|her|you were|she was) (scan\w*|backup|copy|copied|backed up)\b").unwrap()
+    });
+    static HERS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(you|she|the original|the real (you|one|kurisu))\b").unwrap());
+    let last = match line {
+        Line::Lab => 2010,
+        Line::Amadeus => 2009,
+    };
+    // Spring 2010 is hers too, on both lines.
+    let spring = Regex::new(r"(?i)\b(january|february|march) 2010\b").unwrap().is_match(text);
+    let late = YEAR.captures_iter(text).any(|c| c[1].parse::<i32>().is_ok_and(|y| y > last)) && !spring;
+    (late || SINCE.is_match(text)) && (names_someone(text) || HERS.is_match(text))
+}
+
 /// What a name like that does to her.
 pub fn blank_look(name: &str) -> String {
     if name.eq_ignore_ascii_case("sern") {
@@ -189,6 +206,25 @@ pub fn seed(store: &Store, line: Line, now: i64) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_came_after_is_not_hers() {
+        for (l, t) in [
+            (Line::Lab, "What did Okabe do in 2011?"),
+            (Line::Lab, "Did the original Kurisu stay after your scan?"),
+            (Line::Amadeus, "Where were you in 2010?"),
+        ] {
+            assert!(after_her_time(l, t), "{t}");
+        }
+        for (l, t) in [
+            (Line::Lab, "How did you meet Okabe in 2010?"),
+            (Line::Amadeus, "What did you do in March 2010?"),
+            (Line::Lab, "What's the best paper of 2024?"),
+            (Line::Amadeus, "How old were you when you were scanned?"),
+        ] {
+            assert!(!after_her_time(l, t), "{t}");
+        }
+    }
 
     #[test]
     fn she_knows_who_they_mean() {

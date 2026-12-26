@@ -283,6 +283,9 @@ impl Mind {
         if let Some(name) = persona::unheard(self.line, text, &earlier) {
             own_word = persona::blank_look(&name);
             blank = text.contains('?');
+        } else if !in_it && text.contains('?') && persona::after_her_time(self.line, text) && !appraise::wants_an_opinion(text) {
+            own_word = "They ask about something after your memories end. You can't know what happened then, to anybody, and nobody has told you. Say plainly that you don't know, and don't act as if you were keeping it from them.".into();
+            blank = true;
         } else if !secret
             && !about_them
             && (text.contains('?') || persona::names_someone(text))

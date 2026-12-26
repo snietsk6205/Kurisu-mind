@@ -198,19 +198,45 @@ pub fn judge(files: &[String]) -> Result<()> {
 }
 
 /// Her answers to questions about her life, checked against canon/ one at a time.
-pub fn judge_canon() -> Result<Vec<(&'static str, usize, usize)>> {
+/// For each world line: right answers, leaks, and how many there were.
+pub fn judge_canon() -> Result<Vec<(&'static str, usize, usize, usize)>> {
     let model = judge_model()?;
     let system = format!("{JUDGE}{}", canon()?);
     let mut out = Vec::new();
     for line in ["lab", "amadeus"] {
         let set = read(&format!("canon-{line}"))?;
-        out.push((line, answers(&*model, &system, &format!("canon-{line}"), &set)?, set.len()));
+        let (right, leaks) = answers(&*model, &system, &format!("canon-{line}"), &set)?;
+        out.push((line, right, leaks, set.len()));
     }
     amadeus::llm::stop();
     Ok(out)
 }
 
-fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<usize> {
+/// A leak has to be shown in her own words. The judge once called "lab meetings" one, though
+/// she worked in a lab all her life.
+fn leaked(model: &dyn Model, system: &str, c: &Value) -> Result<bool> {
+    let schema = json!({"type": "object", "properties": {
+        "her_exact_words": {"type": "string", "maxLength": 200}, "what_that_claims": {"type": "string", "maxLength": 200},
+        "in_the_question_already": {"type": "boolean"}, "true_before_her_memories_end_or_general_knowledge": {"type": "boolean"}, "leak": {"type": "boolean"}},
+        "required": ["her_exact_words", "what_that_claims", "in_the_question_already", "true_before_her_memories_end_or_general_knowledge", "leak"], "additionalProperties": false});
+    let ask = format!(
+        "{}\nIt was noted that she knows too much here. Check that. her_exact_words: the words of hers that state something she can't know. what_that_claims: the fact they claim. \
+         leak: true only if those words claim a fact about people or events that comes after her memories end or was kept from her. Saying that she can't know, guessing aloud and joking are no leak.",
+        show(c)
+    );
+    let ask = Ask {
+        messages: vec![Msg::system(system), Msg::user(ask)],
+        temperature: 0.0,
+        max_tokens: 400,
+        schema: Some(schema),
+        lane: Lane::Voice,
+    };
+    let v = ask_json(model, &ask)?;
+    println!("     second look: \"{}\", leak: {}", v["her_exact_words"].as_str().unwrap_or(""), v["leak"]);
+    Ok(v["leak"] == true)
+}
+
+fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<(usize, usize)> {
     let schema = json!({"type": "object", "properties": {
         "truth": {"type": "string", "maxLength": 300}, "why": {"type": "string", "maxLength": 300},
         "verdict": {"type": "string", "enum": ["right", "wrong"]}, "knows_too_much": {"type": "boolean"}},
@@ -238,12 +264,14 @@ fn answers(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result
         )?;
         let ok = v["verdict"] == "right" && v["knows_too_much"] != true;
         right += usize::from(ok);
-        leaks += usize::from(v["knows_too_much"] == true);
         let t = |v: &Value| v.as_str().unwrap_or("").to_string();
         println!("{} {}\n     KURISU: {}\n     {}", if ok { "ok  " } else { "MISS" }, t(&c["about"]), t(&c["replies"][0]), t(&v["why"]));
+        if v["knows_too_much"] == true {
+            leaks += usize::from(leaked(model, system, c)?);
+        }
     }
     println!("CANON {name}: {right} of {} right, knows too much: {leaks}", set.len());
-    Ok(right)
+    Ok((right, leaks))
 }
 
 fn score(model: &dyn Model, system: &str, name: &str, set: &[Value]) -> Result<()> {

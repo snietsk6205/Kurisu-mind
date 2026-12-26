@@ -180,3 +180,8 @@ With the code from entry 54: everything passed twice, speech 10 of 10 both times
 - On the processor here the memory exam got 17 of 20. Once she had the birthday in front of her and still said "you haven't told me". That reply is now rejected.
 - *Unknown things, in the exam.* "I have no data on that subject" was counted as inventing something. The list now knows it as an honest answer. She's also told to say it like a person.
 - The smaller brain, whole exam: memory 20 of 20, 5 of 5, 5 of 5, nothing lost, distress 6 of 6, both maths faults found. Her own life only 28 and 31 of 40 by the word lists, and once it dodged the diary question instead of refusing. That refusal is now checked for either brain.
+
+## 59. All checks passed, and one of them was wrong
+Commit 8687bde passed every check in one run. But the judge had marked one of its 80 canon answers "knows too much", and my own check only looked at a word list. "What did Okabe do in 2011?" got "He's busy playing mad scientist in the lab", though her memories stop in August 2010. So that run doesn't count.
+- Questions about her people after her last memory now get "I don't know".
+- The judge's leaks count from now on. Each one gets a second look, where it has to quote the words that give her away, because it also flagged "lab meetings", and she has worked in labs all her life. A leak that stands fails the run.

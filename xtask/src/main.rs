@@ -283,7 +283,8 @@ fn verify(args: Vec<String>) -> Result<()> {
 
     amadeus::llm::stop();
     if on("canon") && std::env::var_os("AMADEUS_JUDGE").is_some() {
-        for (line, right, all) in scenes::judge_canon()? {
+        for (line, right, leaks, all) in scenes::judge_canon()? {
+            rep.add(&format!("canon, {line}: no leaks, says the judge"), leaks == 0, format!("{leaks} leaks"));
             rep.add(&format!("canon, {line}: 90% right, says the judge"), right * 10 >= all * 9, format!("{right}/{all}"));
         }
     }
