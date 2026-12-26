@@ -72,11 +72,12 @@ pub fn connect(cfg: &crate::config::ModelConfig) -> Result<Arc<dyn Model>> {
     })
 }
 
-/// Ask for JSON. One retry, because a truncated answer is the only way a schema fails.
+/// Ask for JSON. A cut-off answer needs more room. An empty one, at temperature 0, comes back
+/// empty for ever, so later tries also get some chance.
 pub fn ask_json(model: &dyn Model, ask: &Ask) -> Result<Value> {
     let mut last = String::new();
-    for more in [1, 2] {
-        let a = Ask { max_tokens: ask.max_tokens * more, ..ask.clone() };
+    for (more, heat) in [(1, 0.0), (2, 0.3), (2, 0.7), (2, 1.0)] {
+        let a = Ask { max_tokens: ask.max_tokens * more, temperature: ask.temperature.max(heat), ..ask.clone() };
         last = model.chat(&a, &mut |_| true)?;
         if let Ok(v) = serde_json::from_str(last.trim()) {
             return Ok(v);
