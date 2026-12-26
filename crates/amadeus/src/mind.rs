@@ -311,6 +311,15 @@ impl Mind {
                 }
                 Own::Near(_) | Own::Other | Own::Blank => {}
             }
+            // With nothing to go on she filled the gap: a lecture hall for her father, a plot for
+            // her laptop.
+            if own_word.is_empty()
+                && let Some(p) = persona::sore_point(&own, text)
+            {
+                own_word = format!("This is private: {p} Hint at most, or refuse to talk about it. Don't make anything up about him.");
+            } else if own_word.is_empty() && appraise::asks_who_or_when(text) && !appraise::wants_an_opinion(text) {
+                own_word = "If this is about something in your life that you don't remember, say that you don't know. Don't hint at secrets you don't have.".into();
+            }
             // Whatever they want to know about Maho, she knows who Maho is.
             if t.answer.is_none() && !own_word.contains("private") {
                 if blank && !people.is_empty() {

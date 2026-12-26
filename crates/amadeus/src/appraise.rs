@@ -184,6 +184,14 @@ pub fn wants_an_opinion(text: &str) -> bool {
     OPINION.is_match(text)
 }
 
+/// "Who stole your laptop?", "when did you leave?": there's one true answer, or none.
+pub fn asks_who_or_when(text: &str) -> bool {
+    static WHO: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(who|whose|when|where|which)\b.*\byou(r|rs)?\b|\bwhat (happened|did you|was your|were you)\b").unwrap()
+    });
+    WHO.is_match(text) && text.contains('?')
+}
+
 /// Is anything asked, with or without a question mark?
 pub fn asks(text: &str) -> bool {
     static ASKS: LazyLock<Regex> = LazyLock::new(|| {

@@ -102,6 +102,13 @@ pub fn names_someone(text: &str) -> bool {
 
 /// Her own memory of each person or thing they named, two at most. Nothing private, and
 /// nothing for a name from outside her world line.
+/// The things she keeps to herself that this question goes straight to.
+pub fn sore_point(own: &[crate::store::SelfMemory], text: &str) -> Option<String> {
+    static FATHER: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\byour (father|dad|papa)\b|\bnakabachi\b|\bmakise shouichi\b").unwrap());
+    FATHER.is_match(text).then(|| own.iter().find(|m| m.private && m.text.starts_with("My father")).map(|m| m.text.clone())).flatten()
+}
+
 pub fn known_by_name(own: &[crate::store::SelfMemory], text: &str) -> Vec<String> {
     let of = |noted: &str| own.iter().find(|m| !m.private && m.text.contains(noted)).map(|m| m.text.clone());
     NAMES.iter().filter(|n| n.0.is_match(text)).filter_map(|n| of(n.1)).take(2).collect()

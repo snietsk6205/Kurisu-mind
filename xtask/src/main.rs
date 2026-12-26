@@ -260,8 +260,8 @@ fn verify(args: Vec<String>) -> Result<()> {
     if on("mood") {
         mood(&mut rep)?;
     }
-    if on("canon") {
-        for line in ["lab", "amadeus"] {
+    for line in ["lab", "amadeus"] {
+        if on("canon") || only.contains(&line) {
             canon(line, &mut rng, &mut rep)?;
         }
     }
