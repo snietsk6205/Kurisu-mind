@@ -160,3 +160,4 @@ Practice scenes 6.83. That was the sixth and last round, and the rules from entr
 **Changed in the exam after a failure, so judge it yourself:**
 - *Speech.* Whisper wrote 相性 for 愛称. Both are "aishou", and no listener could tell them apart. If every sound of the line is right, the line she was given is compared with the subtitle instead of Whisper's spelling. A single wrong sound still fails.
 - *Canon.* The word lists called correct answers wrong ("Okabe Rintaro. You're asking about someone who carries way too much weight" for "Who's Okabe?"). Each answer now goes to the independent judge with `canon/` in front of it, and the list's count is still printed next to it.
+- *Rewriting.* This check once passed on the frame of the input box disappearing. It now reads only her own words, and she has to write something else afterwards.

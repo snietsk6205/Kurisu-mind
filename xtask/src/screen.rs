@@ -42,7 +42,12 @@ fn show(what: &str, screen: &str) {
 fn hers(screen: &str) -> String {
     let l: Vec<&str> = screen.lines().collect();
     let Some(i) = l.iter().rposition(|l| l.trim() == "Kurisu") else { return String::new() };
-    l[i + 1..].iter().map(|l| l.trim()).take_while(|l| !l.is_empty() && !japanese(l)).collect::<Vec<_>>().join(" ")
+    l[i + 1..]
+        .iter()
+        .map(|l| l.trim())
+        .take_while(|l| !l.is_empty() && !l.starts_with(['╭', '│', '╰', '∙']) && !japanese(l))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn japanese(s: &str) -> bool {
@@ -203,10 +208,13 @@ pub fn screen(rep: &mut Report) -> Result<()> {
             break;
         }
     }
+    // Deleting only counts if she then wrote something else.
+    let after = hers(&look()?);
+    let rewrote = deleted.as_ref().is_some_and(|(a, _)| !after.is_empty() && !after.starts_with(a.as_str()));
     if let Some((a, b)) = &deleted {
-        println!("  she had typed \"{a}\" and was deleting it, down to \"{b}\"");
+        println!("  she had typed \"{a}\" and was deleting it, down to \"{b}\". Then she wrote \"{after}\"");
     }
-    rep.add("types, deletes and rewrites", deleted.is_some(), String::new());
+    rep.add("types, deletes and rewrites", rewrote, String::new());
 
     write("/diary")?;
     watch()?;
