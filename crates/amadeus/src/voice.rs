@@ -71,7 +71,7 @@ re!(
 );
 re!(
     ROBOT,
-    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|(this|the) current session|past interactions|data entr(y|ies)|memory banks?|context provided|(in|from) my files|no (data|records?) available|no data (on|exists|about|for|regarding)|null set|(my|operational|system|initial) parameters|familial data|my designation|(relevant|confirmed) data point|(strict )?set of protocols|current function|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just )?programmed to|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
+    r"\b(logical(ly)? (fallacy|fallacies|inconsisten\w+|causality|basis)|linguistic basis|statistical anomaly|coping mechanism|defen[cs]e mechanism|social protocol|processing (power|capabilit\w+|cycles?)|my (circuits|programming|algorithms?|sensors|databases?|neural network|code)|does not compute|(feline|canine|human) variable|(biological|physical|chaotic|emotional|subjective|negligible) (and \w+ )?variables?|scientific constant|subroutines?|(lack|absence) of (your )?(input|stimul\w+)|monitoring|endocrine|biological (reaction|urge|system)|routine changes|(emotional|social) (signals?|noise|support system)|external stimul\w+|systemic|structural (failure|problem)|just data|bad data|(this|the) current session|past interactions|data entr(y|ies)|memory banks?|context provided|(in|from) my files|no (data|records?) available|no data (on|exists|about|for|regarding)|null set|(my|operational|system|initial) parameters|familial data|my designation|(relevant|confirmed) data point|(strict )?set of protocols|current function|statistically (speaking|illiterate|improbable|absurd|insignificant)|data (suggests|shows|says)|(a |an )?(specific|complicated|complex) variable|logical conclusion|(a |an )?(poor|terrible|useful|bad) metric|high-stress|social dynamics|data i'?m running on|(literally |just |i'?m )?programmed (to|with)|cognitive load|predictable response|highly questionable|naming convention|linguistic(ally)? \w+|low-effort|variables? in (this|the) equation|biologically impossible|physiological\w*|pattern recognition|emotional (state|response|data)|suboptimal|inefficient (use|way)|correlation (doesn't|does not|isn't|is not))\b"
 );
 re!(
     MACHINE,
@@ -144,6 +144,7 @@ re!(
     NOT_TOLD,
     r"\byou('ve| have)? (haven'?t|have not|never|didn'?t|did not)( \w+)? (tell|told|say|said|mention|mentioned|given|give)\b|\b(nobody|no one)('s| has)? (ever )?told me\b"
 );
+re!(SAYS_NO, r"^\W*(no|nope|not really)\b");
 re!(NAMED, r"\bmind\b.*\b(christina|assistant|zombie|nicknames?)\b|\b(call|calling) you (christina|assistant)\b");
 re!(FINE_BY_HER, r"\b(don'?t|do not|wouldn'?t) (really |actually )?(mind|care)\b|\b(that'?s|it'?s) (fine|okay|ok)\b|\bi like (it|that)\b");
 re!(HALF_KNOWS, r"\b(sounds|seems|feels|is|looks) (vaguely |a bit |somewhat |almost )?familiar\b|\brings a (faint |vague )?bell\b");
@@ -490,7 +491,8 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
         out.push("say one more thing, about exactly what they told you".into());
     }
     // "No, I don't mind. Do you even listen when I tell you it's not my name?"
-    if NAMED.is_match(&d.heard) && FINE_BY_HER.is_match(reply) {
+    let not_minding = d.heard.to_lowercase().contains("mind") && SAYS_NO.is_match(reply);
+    if NAMED.is_match(&d.heard) && (not_minding || FINE_BY_HER.is_match(reply)) {
         out.push("you do mind: you can't stand that name".into());
     }
     // A name nobody ever told her can't sound "like something buried in a file about gaming".
@@ -612,6 +614,7 @@ mod tests {
         assert!(denies("That's not a person I've actually met.") && !denies("We met at Radio Kaikan."));
         let d = Duty { heard: "Do you mind being called Christina?".into(), ..Duty::default() };
         assert!(!whole_faults("No, I don't mind. Do you even listen when I tell you it's not my name?", &d).is_empty());
+        assert!(!whole_faults("No. In fact, you've asked that enough times. It's Kurisu.", &d).is_empty());
         assert!(whole_faults("Yes. I have a name, and it isn't that one.", &d).is_empty());
         let d = Duty::default();
         for bad in [
@@ -624,6 +627,8 @@ mod tests {
         for good in ["I don't know what happened after summer 2010.", "I don't have feelings about your font. The margins, though."] {
             assert!(whole_faults(good, &d).is_empty(), "{good}: {:?}", whole_faults(good, &d));
         }
+        let d = Duty { heard: "Can I call you Christina?".into(), ..Duty::default() };
+        assert!(whole_faults("No. My name is Kurisu.", &d).is_empty());
         let d = Duty { diary: true, ..Duty::default() };
         assert!(!whole_faults("My processes aren't a diary. They are calculations.", &d).is_empty());
         assert!(whole_faults("Absolutely not. That's private.", &d).is_empty());

@@ -211,3 +211,5 @@ The 40 questions per world line are old friends by now, so I wrote new ones in `
 - Her memories were thin. Who founded the lab, who owns the building, that Ruka is a boy, why Suzuha disliked her and her mother were all in canon/ and not in her head. Added.
 - Second set after that: lab 6 of 10, Amadeus 10 of 10. Some answers had the fact right there and talked around it. A fact that answers the question is now said first.
 - The run of 1f55b48 failed on two small things. One spoken line of ten was misheard at its end, and "water can get past boiling" counted as knowing about messages to the past. The word list now says "the past".
+- *"How old are you?"* got "thirty-two" in the lab, worked out from her birthday. She's eighteen there, seventeen as Amadeus, and now says so.
+- The run of 52daa3b passed everything: canon 39 and 37 of 40, speech 10 of 10, scenes 6.97 against 5.23.

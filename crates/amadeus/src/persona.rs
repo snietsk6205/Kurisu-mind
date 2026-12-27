@@ -101,7 +101,9 @@ static FACTS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         ("your coffee|you (take|drink|like|have) (your )?coffee", "two sugars"),
         ("(instant )?ramen|chopsticks", "instant ramen"),
         ("(can|do) you cook|you (any )?good at cooking|your cooking", "cook badly"),
-        ("(your|were you|you were) (birthday|born)|how old are you", "I was born on"),
+        ("(your|were you|you were) (birthday|born)", "I was born on"),
+        ("how old are you|your age", "I'm eighteen"),
+        ("how old are you|your age", "I'm seventeen"),
     ]
     .map(said_and_noted)
     .into()
@@ -137,6 +139,8 @@ pub fn plain_answer(own: &[crate::store::SelfMemory], text: &str) -> Option<Stri
     static ASKED: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         [
             (r"when('s| is| were| was) (your birthday|you born)", "I was born on"),
+            (r"how old are you|what('s| is) your age", "I'm eighteen"),
+            (r"how old are you|what('s| is) your age", "I'm seventeen"),
             (r"(what|which)('s| is)? your favou?rite (sweet|dessert|snack|treat)", "pudding"),
             (r"how do you (take|drink|like) (your )?coffee", "two sugars"),
             (r"what do you eat (instant )?ramen with", "instant ramen"),
@@ -144,8 +148,8 @@ pub fn plain_answer(own: &[crate::store::SelfMemory], text: &str) -> Option<Stri
         .map(said_and_noted)
         .into()
     });
-    let noted = ASKED.iter().find(|n| n.0.is_match(text))?.1;
-    own.iter().find(|m| !m.private && m.text.contains(noted)).map(|m| m.text.clone())
+    let of = |noted: &str| own.iter().find(|m| !m.private && m.text.contains(noted));
+    ASKED.iter().filter(|n| n.0.is_match(text)).find_map(|n| of(n.1)).map(|m| m.text.clone())
 }
 
 /// They ask for one of the plain facts, so there's nothing private about it.
@@ -280,6 +284,7 @@ mod tests {
             .collect();
         for (said, want) in [
             ("When is your birthday?", "25th of July"),
+            ("How old are you?", "eighteen"),
             ("What's your favourite sweet?", "pudding"),
             ("How do you take your coffee?", "two sugars"),
             ("What do you eat instant ramen with?", "fork"),
