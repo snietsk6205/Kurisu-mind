@@ -1,6 +1,12 @@
 # Progress
 
-Everything asked for is built. The last finished full run, on commit `52daa3b` with the real models, passed every check. You can read all of it in [docs/final-run.txt](docs/final-run.txt). After that run she only got more memories, which are measured under "Questions she had never been asked".
+Everything asked for is built. The last finished full run, on commit `52daa3b` with the real models, passed every check. You can read all of it in [docs/final-run.txt](docs/final-run.txt). 
+
+The code moved on after that run: about twenty more memories, plain questions about herself get plain answers, and a diary about her own life. That newer version hasn't had a full run with the judge yet. It's waiting for a graphics card at Kaggle. What it has passed on the processor here, with the big brain:
+
+- the whole memory exam (20 of 20, 5 and 5, 10 of 10 honest, 56432 saves and none lost, mood kept), distress 6 of 6, all planted maths faults, and the screen test
+- canon by the strict word lists: lab 38 of 40, Amadeus 34 of 40, no leaks. The judge, who understands other wordings, usually gives 1 to 3 more
+- speech 9 of 10. The tenth was heard perfectly, but its translation was marked as too loose
 
 ## The done list
 
