@@ -31,4 +31,6 @@ Six invented sentences, spoken on the same 4 CPU cores and written down by Whisp
 
 The int8 MF build wins on speed by a wide margin and loses nothing in clarity. It's also the only one of these that needs no Python. Style-Bert-VITS2 has clear speech too, but its ready-made voices are recordings of real actors, and a new voice needs recordings to train on. Irodori can design one from a description.
 
+The table was made with 4 steps per sentence for the MF builds. Over 50 of her own lines that garbled 6, so the app now takes 8 steps, which garbled 1. That costs about twice the work. On Kaggle's slower shared cores it comes to 0.5 s per second of speech, still faster than she talks.
+
 What this doesn't measure is how natural each one sounds. That needs ears.
