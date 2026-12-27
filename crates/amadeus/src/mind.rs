@@ -28,7 +28,7 @@ const FACTS: usize = 10;
 /// Notes read when they ask about themselves.
 const CHECKED: usize = 30;
 /// The same for her own life.
-const OWN_CHECKED: usize = 14;
+const OWN_CHECKED: usize = 20;
 /// What her notes call someone who hasn't given a name yet.
 const NOBODY: &str = "the user";
 const EPISODES: usize = 3;
@@ -282,7 +282,7 @@ impl Mind {
         }
         if let Some(name) = persona::unheard(self.line, text, &earlier) {
             own_word = persona::blank_look(&name);
-            blank = text.contains('?');
+            blank = text.contains('?') && !name.eq_ignore_ascii_case("christina");
         } else if !in_it && text.contains('?') && persona::after_her_time(self.line, text) && !appraise::wants_an_opinion(text) {
             own_word = "They ask about something after your memories end. You can't know what happened then, to anybody, and nobody has told you. Say plainly that you don't know, and don't act as if you were keeping it from them.".into();
             if !people.is_empty() {

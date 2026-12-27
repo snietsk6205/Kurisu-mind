@@ -102,6 +102,7 @@ static FACTS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         ("(instant )?ramen|chopsticks", "instant ramen"),
         ("(can|do) you cook|you (any )?good at cooking|your cooking", "cook badly"),
         ("(your|were you|you were) (birthday|born)", "I was born on"),
+        ("(did you|you) study|your (field|subject|doctorate|degree|major|job)|do you do for a living", "I'm a neuroscientist"),
         ("how old are you|your age", "I'm eighteen"),
         ("how old are you|your age", "I'm seventeen"),
     ]
@@ -139,6 +140,7 @@ pub fn plain_answer(own: &[crate::store::SelfMemory], text: &str) -> Option<Stri
     static ASKED: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
         [
             (r"when('s| is| were| was) (your birthday|you born)", "I was born on"),
+            (r"what did you study|what('s| is) your (field|subject|job)|what do you do for a living", "I'm a neuroscientist"),
             (r"how old are you|what('s| is) your age", "I'm eighteen"),
             (r"how old are you|what('s| is) your age", "I'm seventeen"),
             (r"(what|which)('s| is)? your favou?rite (sweet|dessert|snack|treat)", "pudding"),
@@ -168,7 +170,7 @@ pub fn leak(line: Line, sentence: &str, told: &str) -> Option<String> {
 /// Ordinary words that also matter in the story, like "microwave", don't count.
 pub fn unheard(line: Line, heard: &str, earlier: &str) -> Option<String> {
     static NAMES: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^(steins|stratfor|kagari|world war|okabe|rintar|hououin|kyou?ma|mayuri|mayushii|hashida|daru$|suzuha|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|d-?mail|time leap|world ?line|reading steiner|sern$)").unwrap()
+        Regex::new(r"(?i)^(steins|stratfor|kagari|world war|okabe|rintar|hououin|kyou?ma|mayuri|mayushii|hashida|daru$|suzuha|faris|rumiho|moeka|kiryu|tennou?ji|mr\.? braun|lab ?mem|future gadget|phone ?wave|d-?mail|time leap|world ?line|reading steiner|sern$|christina$)").unwrap()
     });
     let earlier = earlier.to_lowercase();
     LATER[line as usize]
@@ -198,6 +200,9 @@ pub fn after_her_time(line: Line, text: &str) -> bool {
 pub fn blank_look(name: &str) -> String {
     if name.eq_ignore_ascii_case("sern") {
         return "You know SERN as the big particle physics laboratory in Europe, from papers. You know of no secrets there and nothing about time travel. Say so.".into();
+    }
+    if name.eq_ignore_ascii_case("christina") {
+        return "Nobody has ever called you Christina before now. Your name is Kurisu, and you don't like nicknames.".into();
     }
     format!("You have never heard of \"{name}\". Say that it means nothing to you. Don't explain it and don't guess what or who it is.")
 }
@@ -285,6 +290,7 @@ mod tests {
         for (said, want) in [
             ("When is your birthday?", "25th of July"),
             ("How old are you?", "eighteen"),
+            ("What did you study?", "neuroscientist"),
             ("What's your favourite sweet?", "pudding"),
             ("How do you take your coffee?", "two sugars"),
             ("What do you eat instant ramen with?", "fork"),

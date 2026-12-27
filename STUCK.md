@@ -213,3 +213,4 @@ The 40 questions per world line are old friends by now, so I wrote new ones in `
 - The run of 1f55b48 failed on two small things. One spoken line of ten was misheard at its end, and "water can get past boiling" counted as knowing about messages to the past. The word list now says "the past".
 - *"How old are you?"* got "thirty-two" in the lab, worked out from her birthday. She's eighteen there, seventeen as Amadeus, and now says so.
 - The run of 52daa3b passed everything: canon 39 and 37 of 40, speech 10 of 10, scenes 6.97 against 5.23.
+- *More memories pushed others out.* With twenty new ones, "What did you study?" got "I don't remember", because only the 14 closest memories are looked at. It's 20 now, and her subject is one of the plain facts. As Amadeus she also said that one person used to call her Christina. Nobody ever has in that line.
