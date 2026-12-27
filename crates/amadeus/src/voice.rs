@@ -150,7 +150,7 @@ re!(HALF_KNOWS, r"\b(sounds|seems|feels|is|looks) (vaguely |a bit |somewhat |alm
 re!(STRANGER, r"\bwho \w+ is\b|\bnever (heard|met)\b|\bwho('s| is) (that|he|she)\b|\bdon'?t know (him|her|any|an?)\b");
 re!(
     DENIES,
-    r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any\w*|a|who|of any)\b|\b(by|of) that name\b|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b|\b(never|not|haven'?t)\b[^.!?]{0,25}\b(actually )?met\b"
+    r"\bnever (even )?heard\b|\bno recollection\b|\bhaven'?t (encountered|met|heard of)\b|\b(don'?t|do not) (know|have) (any\w*|a|who|of any)\b|\b(by|of) that name\b|\bwho('s| is) (?-i:[A-Z])\w+\?|\bno (record|data|memory|idea who|idea what)\b|\b(name|recognition) (recognition|is zero)\b|\bnot sure (who|what) you'?re\b|\bdon'?t know what you'?re talking\b|\bdoesn'?t ring\b|\bhaven'?t built\b|\b(isn'?t|not) a name\b|\bwho is (that|he|she)\b|\b(never|not|haven'?t)\b[^.!?]{0,25}\b(actually )?met\b"
 );
 /// Does she claim not to know who or what they mean?
 pub fn denies(s: &str) -> bool {
@@ -587,6 +587,7 @@ mod tests {
         assert!(!whole_faults("I have no idea who Okabe is. My memories only go up to August 2010.", &d).is_empty());
         assert!(whole_faults("I don't know. My memories of him stop in August 2010.", &d).is_empty());
         assert!(denies("I don't know anything about anyone by that name."));
+        assert!(denies("Save me? What are you talking about. Who's Okabe?"));
         let d = Duty { blank: true, own_word: crate::persona::blank_look("Hashida"), ..Duty::default() };
         assert!(!whole_faults("The name sounds familiar, but I don't actually remember knowing him.", &d).is_empty());
         assert!(whole_faults("Never heard of him. Who is he?", &d).is_empty());
@@ -690,7 +691,7 @@ mod tests {
         let d = Duty { unknown: true, ..Duty::default() };
         assert!(whole_faults("You've never told me that. What is it?", &d).is_empty());
         assert!(!whole_faults("Blue, I think.", &d).is_empty());
-        let d = Duty { answer: Some("Med's cat is called Miso".into()), heard: "what's my cat called".into(), ..Duty::default() };
+        let d = Duty { answer: Some("Sam's cat is called Miso".into()), heard: "what's my cat called".into(), ..Duty::default() };
         assert!(whole_faults("Miso. Terrible name, good cat.", &d).is_empty());
         assert!(!whole_faults("Your cat? Easy.", &d).is_empty());
     }
