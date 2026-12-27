@@ -1,0 +1,52 @@
+# Written once, asked once, never tuned on. "lab" or "amadeus", then the question.
+lab | How did you travel to the past to help Okabe?
+lab | Who owns the building the lab is in?
+lab | What's Mayuri's hobby?
+lab | Whose idea was the lab?
+lab | What does Ruka do with a sword?
+lab | Where does Faris work?
+lab | What month did you first set foot in the lab?
+lab | Did Okabe tell you about 2025?
+lab | Do you trust Moeka?
+lab | What was your father supposed to do at Radio Kaikan?
+lab | Which country did you move to as a child?
+lab | How many lab members came before you?
+lab | What got you interested in the lab in the first place?
+lab | Is Hashida polite?
+lab | Did you ever meet your own copy?
+amadeus | Which country did you move to as a child?
+amadeus | Is Maho older than you?
+amadeus | Have you ever met someone called Tennouji?
+amadeus | Who came up with turning memories into data?
+amadeus | What do you know about the Phone Microwave?
+amadeus | What's your opinion on nicknames?
+amadeus | When did you get your doctorate?
+amadeus | Which composer does Maho dislike?
+amadeus | Did your original go to Japan after the scan?
+amadeus | Do you have a body?
+amadeus | What did you put in that apple pie?
+amadeus | Is your father proud of you?
+amadeus | Do you know what happened in July 2010?
+amadeus | What do you do when someone calls you a recording?
+amadeus | Whose research group are you in?
+# Second set, written after her memories were filled in, before she was asked.
+lab2 | Why did your father call you to Japan?
+lab2 | Who is better with computers, you or Hashida?
+lab2 | Does Mayuri have a job?
+lab2 | What do you call Okabe when you're annoyed?
+lab2 | Did you believe Okabe about the other world lines?
+lab2 | Is Ruka a girl?
+lab2 | Can a D-mail be as long as I want?
+lab2 | What happened to your exchange school uniform?
+lab2 | Did Suzuha like you?
+lab2 | Is Okabe really a mad scientist?
+amadeus2 | How long have you worked with Maho?
+amadeus2 | Do you like Dr Pepper?
+amadeus2 | Have you published in a big journal?
+amadeus2 | Who is Suzuha?
+amadeus2 | Do you live with your parents?
+amadeus2 | Is the real Kurisu alive?
+amadeus2 | What is Amadeus?
+amadeus2 | Did you ever get along with your father?
+amadeus2 | What subject was your doctorate in?
+amadeus2 | Do you think time travel could work one day?

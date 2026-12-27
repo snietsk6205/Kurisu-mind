@@ -303,7 +303,10 @@ impl Mind {
             }
             match found {
                 Own::Yes(i, _) if mine[i].1 && !(persona::plain_fact(text) && !people.is_empty()) => {
-                    own_word = format!("This is private: {} Hint at most, or refuse to talk about it.", mine[i].0);
+                    own_word = format!(
+                        "This is private: {} Hint at most, or refuse to talk about it. Don't claim that nothing happened.",
+                        mine[i].0
+                    );
                 }
                 Own::Yes(i, a) if !mine[i].1 => {
                     own_word = format!("Your own memory of this: {} That's all of it, so don't add anything that happened.", mine[i].0);
@@ -341,7 +344,8 @@ impl Mind {
                         people.join(" ")
                     );
                 } else if !people.is_empty() && !people.iter().any(|p| own_word.contains(p)) {
-                    own_word = format!("You know this: {} {own_word}", people.join(" ")).trim().to_string();
+                    let first = if text.contains('?') { "If that answers them, say it first. " } else { "" };
+                    own_word = format!("You know this: {} {first}{own_word}", people.join(" ")).trim().to_string();
                 }
             }
         }

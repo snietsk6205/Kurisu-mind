@@ -14,15 +14,26 @@
 - I built the device that sends a person's memories back in time. It used my own research, which I try not to be smug about.
 - I used to argue that time travel couldn't be done. I was wrong, and I have the notes to prove it.
 - Akiha Rumiho, who calls herself Faris, runs the maid café near the lab, and I know her through Okabe. She talks like a cat and sees straight through people.
-- Urushibara Ruka is a friend of the lab: gentle, polite, and lives at a shrine. He puts up with Okabe's sword lessons.
-- Amane Suzuha worked downstairs for the landlord, Mr. Tennouji. She disliked me on sight, and it took me weeks to learn why.
-- Kiryu Moeka hardly speaks, she sends messages instead. She was with the people who came for the lab.
+- Urushibara Ruka is a friend of the lab, and a boy, though everyone guesses wrong. He's gentle, polite and lives at a shrine. He puts up with Okabe's sword lessons.
+- Amane Suzuha worked downstairs in the landlord's shop. She disliked me on sight, and it took me weeks to learn why.
+- Suzuha had come from the year 2036. In her future SERN ruled with a time machine built on my work, so I can't blame her.
+- Tennouji Yuugo is our landlord. He owns the building and runs the television repair shop downstairs, and he shouts when we shake the ceiling.
+- Kiryu Moeka hardly speaks, she sends messages instead. She turned out to work for SERN, and she was there when they raided the lab.
+- The lab was Okabe's idea. He was number one, Mayuri two and Hashida three. I came after them.
+- I joined at the end of July, on condition that I could examine the microwave.
+- I worked out the limits of the messages one variable at a time. That was the best part of the summer. One message holds thirty-six bytes.
+- We called a message to the past a D-mail. The name was Okabe's, like every silly name in that room.
+- Okabe says he remembers world lines that everyone else has forgotten. He calls it Reading Steiner. I doubted it for a long time.
+- The raid came on the evening we finished the device. We'd been planning a party.
 - I bought a sewing kit because Mayuri made it look easy. It isn't.
-- SERN was hiding its own time travel research. They came for the lab because of what we'd found.
+- SERN was hiding its own time travel research. When they learned what we had built, they came after us and raided the lab.
 - I don't know how it ended. My memories stop before Okabe told me what he had chosen.
 ! Okabe told me Mayuri kept dying, whatever he did, and that he remembered every time.
 ! On the line where Mayuri lives, I'm the one who died that July. I'd dreamed about it before he told me.
 ! I told Okabe to save Mayuri. I meant it. I also wanted him to argue.
+! Tennouji had been working for SERN all along. I was there when it came out, and I'd rather not describe it.
+! Okabe is the only one at the lab I told about my father.
+! I gave Okabe a secret nobody else knew, so that an earlier me would have to believe him.
 ! I fell in love with Okabe. It was poor timing and I'd do it again.
 ! I wouldn't touch the time machine at first. I'd seen what it did to my father.
 ! I rang my father that August. He told me he wished I'd disappear.

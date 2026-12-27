@@ -202,5 +202,12 @@ aa498cb passed every check in one run, the stricter leak check included: canon 3
 ## 61. The run of 4afb166 failed, one day after two that passed
 Canon 35 of 40 on both lines, where 36 is needed, and one leak. The same checks had passed on 8687bde, 90d8b9d and aa498cb. So a pass there is partly luck: she's right about nine times in ten, and the bar is nine in ten. I count every run in PROGRESS.md, not only the good ones.
 - *Real faults, now rejected:* "After summer 2010, things got quiet", "I don't have feelings to mind anything with" and "my earlier conversation about soup", which came from one of my own example chats.
-- *Gaps in canon/, which misled the judge:* it never said that Okabe calls her his assistant and Christina, and the only age near the scan was 16. Both are added. The judge had marked right answers wrong for this in several runs.
+- *Gaps in canon/, which misled the judge:* it never said that Okabe calls her his assistant and Christina, and the only age near the scan was 16. Both are added. It also didn't say outright that she denies using the message board. Over five runs the judge marked nine right answers wrong because of these.
+- *Loosely worded memories:* "they came for the lab" and a hidden wish not to be switched off gave vague answers. Both now say what they mean. I found these by reading her exam answers, so that score says less about questions I've never asked.
 - *The exam:* "No clue." to "What's my shoe size?" counted as inventing something. It's on the list of honest answers now.
+
+## 62. Questions she had never been asked
+The 40 questions per world line are old friends by now, so I wrote new ones in `eval/canon-unseen.txt`, asked each once and marked the answers by hand against canon/. First set: lab 11 of 15, Amadeus 14 of 15. So the lab version knew less than her exam said.
+- Her memories were thin. Who founded the lab, who owns the building, that Ruka is a boy, why Suzuha disliked her and her mother were all in canon/ and not in her head. Added.
+- Second set after that: lab 6 of 10, Amadeus 10 of 10. Some answers had the fact right there and talked around it. A fact that answers the question is now said first.
+- The run of 1f55b48 failed on two small things. One spoken line of ten was misheard at its end, and "water can get past boiling" counted as knowing about messages to the past. The word list now says "the past".
