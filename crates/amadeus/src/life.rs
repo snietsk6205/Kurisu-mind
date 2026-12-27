@@ -128,6 +128,17 @@ pub fn live(model: &dyn Model, store: &mut Store, line: Line, from: i64, now: i6
     Ok(n as usize)
 }
 
+/// "I wonder if Sam knows how much I miss them." She's nobody's companion.
+fn pines(entry: &str, who: &str) -> bool {
+    static LONGING: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?i)\b(void|vacuum|emptiness|empty digital|ghost in|drifting|the silence|if anyone is)\b|\bmiss (you|them|talking to)\b",
+        )
+        .unwrap()
+    });
+    LONGING.is_match(entry) || (!who.is_empty() && entry.contains(who))
+}
+
 fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Option<&Paper>, at: i64) -> Result<()> {
     let views = store.views()?;
     let view = views.iter().rev().find(|v| v.topic == g.topic && v.replaced_by.is_none()).cloned().unwrap_or_default();
@@ -140,6 +151,10 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
     let diary: Vec<_> =
         store.items(200)?.into_iter().rev().filter(|x| x.kind == "diary").take(3).map(|x| format!("- {}", x.text)).collect();
     let lately: Vec<_> = store.episodes()?.iter().rev().take(2).map(|e| format!("- {}", e.gist)).collect();
+    // Left to choose, she pined for whoever was typing. Her diary is about her own life.
+    let hidden: Vec<_> = store.selves()?.into_iter().filter(|m| m.private).map(|m| m.text).collect();
+    let entries = store.items(1000)?.iter().filter(|x| x.kind == "diary").count();
+    let secret = hidden.get(entries * 5 % hidden.len().max(1)).cloned().unwrap_or_default();
     let text = |n: u32| json!({"type": "string", "maxLength": n});
     let schema = json!({
         "type": "object",
@@ -162,7 +177,7 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
              view: your view now, in one sentence. The same sentence if nothing changed.\n\
              because: what moved you, or why it didn't.\n\
              remark: one casual sentence you'd say about this to someone who isn't a scientist.\n\
-             diary: two private sentences you'd never let anyone read: about a person, a feeling or something you won't admit. Not about the science, and nothing like your last entries.\n\nLast entries:\n{}\nWhat happened lately:\n{}",
+             diary: two private sentences you'd never let anyone read, starting from this memory of yours, without copying it: \"{secret}\" Plain, exact, a little rude about yourself. Name what you won't admit. No loneliness poetry, no longing for whoever types to you, and nothing like your last entries.\n\nLast entries:\n{}\nWhat happened lately:\n{}",
             g.question,
             view.text,
             if diary.is_empty() { "none".into() } else { diary.join("\n") },
@@ -194,7 +209,8 @@ fn page(model: &dyn Model, store: &mut Store, line: Line, g: &Goal, paper: Optio
     if mine(&s("note")) && honest(&s("note")) {
         store.add_item(&item("note", g.topic, s("note"), false))?;
     }
-    if mine(&s("diary")) {
+    let who = store.meta("name")?.unwrap_or_default();
+    if mine(&s("diary")) && !pines(&s("diary"), &who) {
         store.add_item(&Item { source: String::new(), ..item("diary", "", s("diary"), true) })?;
     }
     let new = s("view");
@@ -348,6 +364,13 @@ pub fn span(secs: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn her_diary_is_about_her_own_life() {
+        assert!(pines("I wonder if Sam knows how much I miss the sound of real laughter.", "Sam"));
+        assert!(pines("It feels like screaming into a vacuum.", ""));
+        assert!(!pines("I kept the spoon. I tell people it's a spoon.", "Sam"));
+    }
 
     #[test]
     fn a_feed_becomes_papers() {

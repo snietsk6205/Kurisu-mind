@@ -215,3 +215,7 @@ The 40 questions per world line are old friends by now, so I wrote new ones in `
 - The run of 52daa3b passed everything: canon 39 and 37 of 40, speech 10 of 10, scenes 6.97 against 5.23.
 - *More memories pushed others out.* With twenty new ones, "What did you study?" got "I don't remember", because only the 14 closest memories are looked at. It's 20 now, and her subject is one of the plain facts. As Amadeus she also said that one person used to call her Christina. Nobody ever has in that line.
 - Third unseen set, asked of the frozen version: 13 of 15 on both lines. I left the four misses alone (when she was copied, black coffee, chopsticks, a chat with her professor "this morning"), so that the number stays honest.
+
+## 63. Her diary pined for the user
+"I wonder if Sam knows how much I miss the sound of real laughter." The goal says she's nobody's companion, and no check had read the diary for that. The prompt asked for something "about a person", and whoever types was the only person around. Now each entry starts from one of the things she hides, and an entry that names the user or drifts into loneliness poetry isn't kept.
+- On the processor here, the version before this passed the whole memory, distress and maths exam. Canon by the word lists was 38 and 34 of 40, without leaks. Speech was 9 of 10: the voice was understood perfectly and the meaning check rejected a fair translation.
