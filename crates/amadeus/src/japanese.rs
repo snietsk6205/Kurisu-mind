@@ -113,15 +113,29 @@ pub fn spoken(model: &dyn Model, english: &str, answering: &str, m: Manner) -> R
     // "You'll get it" is a licence after a failed test and an idea after a lecture.
     let to = if answering.is_empty() { String::new() } else { format!("; they had just said \"{answering}\"") };
     messages.push(Msg::user(format!("({}{to}) {english}", label(m))));
-    for t in [0.2, 0.7] {
+    for t in [0.2, 0.7, 1.0] {
         let ask = Ask { messages: messages.clone(), temperature: t, max_tokens: 300, schema: None, lane: Lane::Other };
         let raw = model.chat(&ask, &mut |_| true)?;
         let s = raw.split(['（', '(']).next().unwrap_or("").replace(['「', '」', '\n'], "").trim().to_string();
-        if sayable(&s, english) {
+        let s = own_name(&s, english);
+        if sayable(&s, english) && names_kept(&s, english) {
             return Ok(Some(read_numbers(&s)));
         }
     }
     Ok(None)
+}
+
+/// Her name comes back as クリス or クルス. When the English says Kurisu, that's what's meant.
+fn own_name(ja: &str, english: &str) -> String {
+    if !english.contains("Kurisu") {
+        return ja.to_string();
+    }
+    ja.replace("クリステ", "\0").replace("クリス", "紅莉栖").replace("クルス", "紅莉栖").replace('\0', "クリステ")
+}
+
+/// "My name is Kurisu, not Christina" once became "not Chris, but Cruz".
+fn names_kept(ja: &str, english: &str) -> bool {
+    [("Kurisu", "紅莉栖"), ("Christina", "クリスティ")].iter().all(|(en, name)| !english.contains(en) || ja.contains(name))
 }
 
 /// 238,855 as 二十三万八千八百五十五, which the voice reads correctly.
@@ -253,6 +267,12 @@ mod tests {
 
     #[test]
     fn her_name_is_not_chris() {
+        let en = "My name is Kurisu, not Christina.";
+        let wrong = "私の名前はクリスではなく、クルスです。";
+        assert!(!names_kept(&own_name(wrong, en), en));
+        let right = own_name("私はクリスティーナじゃなくて、クリスです。", en);
+        assert_eq!(right, "私はクリスティーナじゃなくて、紅莉栖です。");
+        assert!(names_kept(&right, en));
         assert_eq!(by_name("クリスティーナじゃなくてクリスです"), "クリスティーナじゃなくて紅莉栖です");
     }
 

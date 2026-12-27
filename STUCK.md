@@ -192,3 +192,9 @@ Commit 8687bde passed every check in one run. But the judge had marked one of it
 - *Asking the wrong version.* `cargo test` doesn't rebuild the app, so for an hour my quick questions went to the old one and looked like failed fixes. The question script now builds first. The exams always did.
 - *The run of 90d8b9d* passed everything but `cargo fmt`, one line I had pushed unformatted, so it doesn't count either. Canon 38 and 39 of 40, no leaks, final scenes 7.10 against 5.43.
 - *39 of 40 by the word lists, but two more were wrong.* She asked "Who's Okabe?" and said the lab's microwave is only for cooking. The lists look for single words and let both through. The denial check now knows "Who's X?", and the microwave memory says plainly that it worked.
+
+## 60. The run of aa498cb passed everything, and the smaller brain got one more round
+aa498cb passed every check in one run, the stricter leak check included: canon 38 and 37 of 40, no leaks, scenes 6.97 against 5.50. The code had moved on by then, so I ran it again on the last version.
+- The smaller brain answered "When is your birthday?" with "The concept of a birthday is rather arbitrary". Four plain facts (birthday, sweet, coffee, ramen) now have to be answered, whichever brain she runs on.
+- In Japanese it said "my name isn't Chris, it's Cruz". A line that mentions her name or Christina now has to carry that name, or it's translated again.
+- It still gets only 25 to 31 of 40 questions about her own life right. It's a fallback, not a replacement.

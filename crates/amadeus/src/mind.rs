@@ -318,6 +318,10 @@ impl Mind {
                 }
                 Own::Yes(..) | Own::Near(_) | Own::Other | Own::Blank => {}
             }
+            if t.answer.is_none() {
+                t.answer = persona::plain_answer(&own, text);
+                blank &= t.answer.is_none();
+            }
             // With nothing to go on she filled the gap: a lecture hall for her father, a plot for
             // her laptop.
             if own_word.is_empty()

@@ -130,6 +130,23 @@ pub fn known_by_name(own: &[crate::store::SelfMemory], text: &str) -> Vec<String
     FACTS.iter().chain(NAMES.iter()).filter(|n| n.0.is_match(text)).filter_map(|n| of(n.1)).take(2).collect()
 }
 
+/// A plain fact they ask for straight out. "The concept of a birthday is rather arbitrary" isn't
+/// an answer to "When is your birthday?".
+pub fn plain_answer(own: &[crate::store::SelfMemory], text: &str) -> Option<String> {
+    static ASKED: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
+        [
+            (r"when('s| is| were| was) (your birthday|you born)", "I was born on"),
+            (r"(what|which)('s| is)? your favou?rite (sweet|dessert|snack|treat)", "pudding"),
+            (r"how do you (take|drink|like) (your )?coffee", "two sugars"),
+            (r"what do you eat (instant )?ramen with", "instant ramen"),
+        ]
+        .map(said_and_noted)
+        .into()
+    });
+    let noted = ASKED.iter().find(|n| n.0.is_match(text))?.1;
+    own.iter().find(|m| !m.private && m.text.contains(noted)).map(|m| m.text.clone())
+}
+
 /// They ask for one of the plain facts, so there's nothing private about it.
 pub fn plain_fact(text: &str) -> bool {
     FACTS.iter().any(|n| n.0.is_match(text))
@@ -251,6 +268,24 @@ mod tests {
             let known = |l| own(l).iter().any(|m| !m.private && m.text.contains(n.1));
             assert!(known(Line::Lab) || known(Line::Amadeus), "no memory of {}", n.1);
         }
+    }
+
+    #[test]
+    fn a_plain_question_gets_its_fact() {
+        let own: Vec<_> = Line::Lab
+            .core()
+            .into_iter()
+            .map(|(private, t)| crate::store::SelfMemory { id: 0, origin: String::new(), text: t.into(), private, vec: vec![] })
+            .collect();
+        for (said, want) in [
+            ("When is your birthday?", "25th of July"),
+            ("What's your favourite sweet?", "pudding"),
+            ("How do you take your coffee?", "two sugars"),
+            ("What do you eat instant ramen with?", "fork"),
+        ] {
+            assert!(plain_answer(&own, said).is_some_and(|a| a.contains(want)), "{said}");
+        }
+        assert!(plain_answer(&own, "When is my birthday?").is_none() && plain_answer(&own, "Do you like pudding?").is_none());
     }
 
     #[test]
