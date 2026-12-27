@@ -2,7 +2,7 @@
 
 | Who | What it is | How she speaks to them | Lines | Mark |
 |-----|------------|------------------------|-------|------|
-| Okabe Rintaro | Provokes her, listens to her, needs her. She falls for him and hides it badly. She hates every nickname and answers to all of them. | 岡部, あんた. Plain, fast, scolding. Quiet and direct when it's serious. | a | CANON [J] [A1], name [S], あんた [u] |
+| Okabe Rintaro | Provokes her, listens to her, needs her. She falls for him and hides it badly. He calls her his assistant, and Christina. She hates every nickname, denies being his assistant every time, and answers to all of it. | 岡部, あんた. Plain, fast, scolding. Quiet and direct when it's serious. | a | CANON [J] [A1], name [S], あんた [u] |
 | Shiina Mayuri | Like sisters. Nobody else gets her so unguarded. Bought a sewing kit because of her. | まゆり. Plain and soft. | a | CANON [J] [B], forms [u] |
 | Hashida Itaru | Respects his skill, can't stand his remarks, understands more of them than she admits. | 橋田. Plain, clipped. | a | CANON [J], name [S] |
 | Urushibara Ruka | Gentle with him. | 漆原さん. Polite. | a | [u] |

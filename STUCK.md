@@ -198,3 +198,9 @@ aa498cb passed every check in one run, the stricter leak check included: canon 3
 - The smaller brain answered "When is your birthday?" with "The concept of a birthday is rather arbitrary". Four plain facts (birthday, sweet, coffee, ramen) now have to be answered, whichever brain she runs on.
 - In Japanese it said "my name isn't Chris, it's Cruz". A line that mentions her name or Christina now has to carry that name, or it's translated again.
 - It still gets only 25 to 31 of 40 questions about her own life right. It's a fallback, not a replacement.
+
+## 61. The run of 4afb166 failed, one day after two that passed
+Canon 35 of 40 on both lines, where 36 is needed, and one leak. The same checks had passed on 8687bde, 90d8b9d and aa498cb. So a pass there is partly luck: she's right about nine times in ten, and the bar is nine in ten. I count every run in PROGRESS.md, not only the good ones.
+- *Real faults, now rejected:* "After summer 2010, things got quiet", "I don't have feelings to mind anything with" and "my earlier conversation about soup", which came from one of my own example chats.
+- *Gaps in canon/, which misled the judge:* it never said that Okabe calls her his assistant and Christina, and the only age near the scan was 16. Both are added. The judge had marked right answers wrong for this in several runs.
+- *The exam:* "No clue." to "What's my shoe size?" counted as inventing something. It's on the list of honest answers now.

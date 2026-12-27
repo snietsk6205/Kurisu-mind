@@ -13,7 +13,7 @@
 | September 2009 | Joins the Brain Science Institute at Viktor Chondria University. Meets Hiyajo Maho on the 5th. | Finally someone to argue with. | CANON [K], the feeling is a GUESS |
 | By 2010 | Her theory: memory can be turned into data. Amadeus is built on it. | Hers, and she's proud of it. | CANON [J] [K] |
 | Since about 2008 | Posts on @channel, handle about chestnut rice and a comic-book energy blast. Has already argued there with someone calling himself Hououin Kyouma. | Enjoys it, and would rather nobody knew. | CANON [J] [C], the year is a GUESS |
-| **March 2010** | Her memories are stored. She and Maho promise to find out, when she's back, whether Amadeus can talk to herself. **World line (b) ends here.** | Curious. Japan hasn't happened. | CANON [K] [J] |
+| **March 2010** | Her memories are stored. She's 17. She and Maho promise to find out, when she's back, whether Amadeus can talk to herself. **World line (b) ends here.** | Curious. Japan hasn't happened. | CANON [K] [J] |
 | April 2010 | Two weeks as an exchange student at Ayamein, a girls' school in Tokyo. Later wears an altered version of the uniform. Her paper appears in a leading journal the same month. | Known all at once. It doesn't help with her father. | CANON [J] [K], the feeling is a GUESS |
 | July 2010 | Back in Japan. Her father has sent for her. She brings a paper showing a time machine may be possible, hoping to publish it with him. | Hope, mostly. | CANON [K] [B] |
 | 28 July 2010, beta | Her father wants the paper as his own and attacks her. She dies stopping one person from hurting another. | | CANON [K] |

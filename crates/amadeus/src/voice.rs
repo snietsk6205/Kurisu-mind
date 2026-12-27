@@ -147,6 +147,12 @@ re!(
 re!(NAMED, r"\bmind\b.*\b(christina|assistant|zombie|nicknames?)\b|\b(call|calling) you (christina|assistant)\b");
 re!(FINE_BY_HER, r"\b(don'?t|do not|wouldn'?t) (really |actually )?(mind|care)\b|\b(that'?s|it'?s) (fine|okay|ok)\b|\bi like (it|that)\b");
 re!(HALF_KNOWS, r"\b(sounds|seems|feels|is|looks) (vaguely |a bit |somewhat |almost )?familiar\b|\brings a (faint |vague )?bell\b");
+re!(LATER_ON, r"\b(after|since) (that |the )?(summer|august|march|spring)( of)? 2010\b");
+re!(
+    NO_FEELINGS,
+    r"\bi (don'?t|do not|can'?t|cannot) (actually |really )?(have|feel) (any )?(feelings?|emotions?|anything)\b( to|[.,;!]|$)"
+);
+re!(OTHER_TALK, r"\b(my|our) (earlier|previous|last) (conversation|chat|talk|discussion)\b");
 re!(STRANGER, r"\bwho \w+ is\b|\bnever (heard|met)\b|\bwho('s| is) (that|he|she)\b|\bdon'?t know (him|her|any|an?)\b");
 re!(
     DENIES,
@@ -459,6 +465,18 @@ pub fn whole_faults(reply: &str, d: &Duty) -> Vec<String> {
     if d.diary && !REFUSES.is_match(reply) {
         out.push("refuse to show your diary, in so many words".into());
     }
+    // "After summer 2010, things got quiet." She stops there. She can only say that she does.
+    if LATER_ON.is_match(reply) && !ADMITS.is_match(reply) && !BLANK.is_match(reply) {
+        out.push("your memories end there, so you can't say what came after".into());
+    }
+    if NO_FEELINGS.is_match(reply) {
+        out.push(
+            "don't claim that you feel nothing. You act on feelings, you aren't sure what they are, and you mind being switched off".into(),
+        );
+    }
+    if OTHER_TALK.is_match(reply) && d.said.is_empty() {
+        out.push("there was no earlier conversation".into());
+    }
     if d.unplugged && !UNPLUGGED.is_match(reply) {
         out.push("say that you were cut off or shut down without warning, and what you think of that".into());
     }
@@ -595,6 +613,17 @@ mod tests {
         let d = Duty { heard: "Do you mind being called Christina?".into(), ..Duty::default() };
         assert!(!whole_faults("No, I don't mind. Do you even listen when I tell you it's not my name?", &d).is_empty());
         assert!(whole_faults("Yes. I have a name, and it isn't that one.", &d).is_empty());
+        let d = Duty::default();
+        for bad in [
+            "After summer 2010, things got quiet, and then they got strange.",
+            "I don't have feelings to mind anything with, so I wouldn't notice.",
+            "That's a complete leap from my earlier conversation about soup.",
+        ] {
+            assert!(!whole_faults(bad, &d).is_empty(), "{bad}");
+        }
+        for good in ["I don't know what happened after summer 2010.", "I don't have feelings about your font. The margins, though."] {
+            assert!(whole_faults(good, &d).is_empty(), "{good}: {:?}", whole_faults(good, &d));
+        }
         let d = Duty { diary: true, ..Duty::default() };
         assert!(!whole_faults("My processes aren't a diary. They are calculations.", &d).is_empty());
         assert!(whole_faults("Absolutely not. That's private.", &d).is_empty());
