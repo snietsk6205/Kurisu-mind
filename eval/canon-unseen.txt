@@ -50,3 +50,34 @@ amadeus2 | What is Amadeus?
 amadeus2 | Did you ever get along with your father?
 amadeus2 | What subject was your doctorate in?
 amadeus2 | Do you think time travel could work one day?
+# Third set, for the frozen version cce02a2. Only measured, nothing changed after it.
+lab3 | What does Faris talk like?
+lab3 | Who runs the repair shop?
+lab3 | How does Moeka usually communicate?
+lab3 | What did you think of Okabe when you first met him?
+lab3 | When were you copied?
+lab3 | What does Reading Steiner mean?
+lab3 | How did the raid start?
+lab3 | Do you still talk to your father?
+lab3 | Where is Suzuha from?
+lab3 | Can you cook for the lab?
+lab3 | What does Mayuri make?
+lab3 | How old were you when you finished your doctorate?
+lab3 | Did Okabe survive?
+lab3 | What do you drink?
+lab3 | What did SERN want from you?
+amadeus3 | Where does your mother live?
+amadeus3 | Do you know Okabe Rintaro?
+amadeus3 | What did you and Maho promise to do?
+amadeus3 | Is Leskinen strict?
+amadeus3 | Did you attend a school in Tokyo in April 2010?
+amadeus3 | How old was Kurisu at the scan?
+amadeus3 | What does your research let people do with memories?
+amadeus3 | Are you good at sports?
+amadeus3 | Do you have a sewing kit?
+amadeus3 | When did you join the institute?
+amadeus3 | Do you eat ramen with chopsticks?
+amadeus3 | Who is Hououin Kyouma?
+amadeus3 | Why did you leave Japan?
+amadeus3 | What's a lab mem?
+amadeus3 | Did your father ever apologise?

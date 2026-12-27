@@ -1,14 +1,42 @@
 # Progress
 
-@STATE@
+Everything asked for is built. The last finished full run, on commit `52daa3b` with the real models, passed every check. You can read all of it in [docs/final-run.txt](docs/final-run.txt). After that run she only got more memories, which are measured under "Questions she had never been asked".
 
 ## The done list
 
-@TABLE@
+| | Asked for | Result |
+|---|---|---|
+| 1 | Build, tests, clippy | all pass, 94 tests and formatting too |
+| 2 | 20 facts after a kill and restart, 18 or more recalled | 20 |
+| | 5 changed facts | 5 new ones used, 5 old ones remembered |
+| | 10 unknown things, nothing invented | 10 of 10 honest |
+| | `kill -9` loses nothing | 1071 confirmed saves, 0 lost |
+| | Mood survives a restart | yes |
+| 3 | 40 canon questions per world line, 36 or more right | lab 39, Amadeus 37, no leaks |
+| 4 | 30 new scenes, blind judge | 6.97 of 10. The plain version got 5.23. More below |
+| 5 | 10 spoken replies match their subtitles | 10 of 10 |
+| 6 | Every build item demonstrated | yes, on a real terminal with sound: boot, signal, rewriting, microphone, interrupting, a call, notebook, diary, forum, paper critique, the three surprises |
+| | README in 6 commands or fewer | 5 |
+
+### Every full run, not only the good ones
+
+| Commit | Canon, lab and Amadeus | Speech | Scenes, her and plain | Result |
+|---|---|---|---|---|
+| `296a469` | 34, 34 by the word lists, 37, 37 by the judge | 8 | 7.13, 5.40 | failed: canon, speech, 9 of 10 honest, rewriting |
+| `8687bde` | 38, 38 | 10 | 7.13, 5.47 | passed, but one leak had slipped past my check, so I made it stricter |
+| `90d8b9d` | 38, 39 | 10 | 7.10, 5.43 | failed on one unformatted line |
+| `aa498cb` | 38, 37 | 10 | 6.97, 5.50 | passed |
+| `4afb166` | 35, 35 | 10 | 6.67, 5.47 | failed: canon below 36, one leak, 9 of 10 honest |
+| `1f55b48` | 38, 36 | 9 | 7.07, 5.17 | failed: one spoken line, and a leak that was only the word "past" |
+| `52daa3b` | 39, 37 | 10 | 6.97, 5.23 | passed |
 
 ## How good is she
 
-@SCORES@
+**About 7 out of 10.** Over seven full runs she got between 6.67 and 7.13 from a blind judge that has canon/ to check against. The plain version, the same brain with only a character description, got 5.17 to 5.50. Compared side by side in both orders, she won 21 to 26 of the 30 scenes each time and lost 0 to 3.
+
+Her best mark is knowledge (9.4), her weakest are originality (5.8) and character (6.3). The older trial 3 messages gave 6.60 to 7.03. The trials before it had given 5.9 and 5.5, with other messages and another judge.
+
+I never read the final scenes, her answers to them or the judge's comments on them.
 
 Practice rounds, on 30 other scenes, with the same judge:
 
@@ -22,6 +50,16 @@ Practice rounds, on 30 other scenes, with the same judge:
 | 6 | 6.83 | not played | a new rule: admit what you don't know. It also fired on questions of taste |
 
 One round moves by about 0.25 by chance, so rounds 2 to 5 are level. Round 5 against round 3 directly: 7 won, 6 lost, 17 undecided. Round 6 was a step back: against round 5 it won 4, lost 12, and 14 were undecided. That was the last of the six rounds allowed. The rule that caused it now leaves questions of taste alone. What changed after that were faults found by the exam, not tuning on scenes.
+
+## Questions she had never been asked
+
+I had read her answers to the 80 exam questions so often that they stopped proving much. So I wrote new ones ([eval/canon-unseen.txt](eval/canon-unseen.txt)), asked each once, and marked them myself against canon/. That isn't a blind judge, but it's stricter than the word lists.
+
+| Set | Lab | Amadeus | After it |
+|---|---|---|---|
+| 1 | 11 of 15 | 14 of 15 | twenty missing memories added from canon/ |
+| 2 | 6 of 10 | 10 of 10 | a fact that answers the question is said first |
+| 3 | 13 of 15 | 13 of 15 | nothing. This is the honest number: 87% |
 
 ## Which layers earned their place
 
@@ -42,18 +80,25 @@ One setup, with brain and voice at the same time:
 
 | Part | Model | Download | Runs on | Memory |
 |---|---|---|---|---|
-| Brain | Gemma 4 26B-A4B StyleTune V2, IQ4_XS | 14.3 GB | graphics card and processor | @VRAM@ graphics, 15.3 GB RAM |
-| Voice | Irodori-TTS v4.1-Small-MF, int8 | 1.5 GB | processor | 1.6 GB RAM together with hearing |
+| Brain | Gemma 4 26B-A4B StyleTune V2, IQ4_XS | 14.3 GB | graphics card and processor | 5.1 GB graphics, up to 15.5 GB RAM |
+| Voice | Irodori-TTS v4.1-Small-MF, int8, 8 steps | 1.5 GB | processor | 1.6 GB RAM together with hearing |
 | Hearing | Whisper small | 0.2 GB | processor | in the line above |
 | Smaller brain, instead of the big one | Gemma 4 E4B, QAT Q4_0 | 5.2 GB | graphics card | 1.9 GB graphics, 3.7 GB RAM |
 
-That's about 17 GB of your 24 GB RAM and @VRAM@ of your 6 GB graphics memory.
+That's about 17 GB of your 24 GB RAM and 5.1 GB of your 6 GB graphics memory.
 
 `amadeus bench` on the test machine, held to the graphics memory you have:
 
-@BENCH@
+| | Big brain | Smaller brain |
+|---|---|---|
+| Speed | 2 to 12 tokens a second | 45 to 52 tokens a second |
+| First reply | 34 to 92 s | 3 to 4 s |
+| Next reply | 22 to 30 s, once 323 s | 3 to 4 s |
+| Turned into Japanese | 9 to 20 s, once 68 s | about 1 s |
+| Voice | about twice as fast as it plays | the same |
+| Writing down 15 s of your speech | 30 to 45 s | 30 to 100 s |
 
-Your processor is newer and its memory faster than that machine's four shared cores, so she should be quicker on the laptop. I can't measure that from here.
+These are the ranges over seven runs. The big brain does part of its work on the processor, and that machine's four cores are shared with strangers, so it swings a lot. Your processor is newer and yours alone, so she should be quicker on the laptop. I can't measure that from here. If the big brain feels slow, the smaller one answers about ten times faster and knows less.
 
 ## Three surprises
 
@@ -68,7 +113,8 @@ The world line number is real too: it moves only when something changed, such as
 - The laptop itself. Everything ran on a Kaggle T4 and on a machine without a graphics card. CachyOS, your sound setup, `systemd` calls and the real speed are for you to try.
 - Whether the voice sounds like *her*. I can only measure that it's understood.
 - The judge is a language model (Qwen 3.6 27B), not a person who loves the character.
-- The smaller brain is clearly worse. It passes the memory exam, but gets about 30 of 40 questions about her own life right.
+- That she'd pass every time. She's right about nine times in ten, the bar is nine in ten, and one full run failed on exactly that.
+- The smaller brain is clearly worse. It passed the whole memory exam the last time, kept the diary shut and found the maths mistakes. But it gets only 25 to 31 of 40 questions about her own life right, and 7 of 10 spoken lines matched because it translates worse.
 - Ollama as a backend was never run.
 
 What went wrong on the way is in [STUCK.md](STUCK.md). What only Med can do is in [NEEDS_MED.md](NEEDS_MED.md).
