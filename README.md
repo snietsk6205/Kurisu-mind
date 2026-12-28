@@ -13,7 +13,7 @@ sudo pacman -S --needed git rust cmake clang llama-cpp ggml-cuda poppler libpuls
 ```
 
 ```bash
-git clone -b claude/optimistic-maxwell-hw213b https://github.com/snietsk6205/Kurisu-mind
+git clone https://github.com/snietsk6205/Kurisu-mind
 ```
 
 ```bash
@@ -28,7 +28,7 @@ cargo install --path Kurisu-mind/crates/amadeus
 ~/.cargo/bin/amadeus
 ```
 
-`setup` downloads her brain (14.3 GB), her voice (1.5 GB) and her hearing (0.2 GB). If it stops, run it again and it carries on. The `-b` part is needed until this branch is merged into `main`.
+`setup` downloads her brain (14.3 GB), her voice (1.5 GB) and her hearing (0.2 GB). If it stops, run it again and it carries on.
 
 `ggml-cuda` is for NVIDIA cards and is a big download itself. `ggml-vulkan` is smaller and works on most cards.
 

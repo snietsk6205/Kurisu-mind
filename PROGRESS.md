@@ -2,7 +2,7 @@
 
 Everything asked for is built. The last finished full run, on commit `52daa3b` with the real models, passed every check. You can read all of it in [docs/final-run.txt](docs/final-run.txt). 
 
-The code moved on after that run: about twenty more memories, plain questions about herself get plain answers, and a diary about her own life. That newer version hasn't had a full run with the judge yet. It's waiting for a graphics card at Kaggle. What it has passed on the processor here, with the big brain:
+The code moved on after that run: about twenty more memories, plain questions about herself get plain answers, and a diary about her own life. That newer version never had a full run with the judge. One was queued at Kaggle, but it hadn't started after 17 hours, so I stopped waiting for it. Its result isn't part of this. What was checked on the processor here, with the big brain, just before the diary change:
 
 - the whole memory exam (20 of 20, 5 and 5, 10 of 10 honest, 56432 saves and none lost, mood kept), distress 6 of 6, all planted maths faults, and the screen test
 - canon by the strict word lists: lab 38 of 40, Amadeus 34 of 40, no leaks. The judge, who understands other wordings, usually gives 1 to 3 more
